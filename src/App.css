@@ -1,0 +1,119 @@
+main {
+  box-sizing: border-box;
+  width: min(760px, 100%);
+  margin: 0 auto;
+  padding: 48px 20px 72px;
+}
+
+.eyebrow {
+  margin: 0 0 12px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0;
+  font-family: 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', Palatino, serif;
+  font-size: clamp(40px, 8vw, 64px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.lede {
+  max-width: 38em;
+  margin: 16px 0 0;
+  color: var(--muted);
+}
+
+.facts {
+  margin: 32px 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.facts div {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr;
+  gap: 12px 20px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.facts dt {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.badge {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.badge-vercel {
+  background: #111;
+  color: #fff;
+  border-color: #111;
+}
+
+.badge-cloudflare,
+.badge-cloudflare-pages,
+.badge-cloudflare-workers {
+  background: #f97316;
+  border-color: #c2410c;
+  color: #431407;
+}
+
+.badge-alibaba-esa {
+  background: #ff6a00;
+  border-color: #c2410c;
+  color: #431407;
+}
+
+.badge-local,
+.badge-unknown {
+  background: transparent;
+}
+
+.detail {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.meta,
+.hint {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.meta {
+  margin: 22px 0 0;
+}
+
+.hint {
+  margin: 8px 0 0;
+}
+
+@media (max-width: 640px) {
+  main {
+    padding-top: 32px;
+  }
+
+  .facts div {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
