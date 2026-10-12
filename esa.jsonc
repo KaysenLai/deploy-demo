@@ -1,0 +1,9 @@
+{
+  // 阿里云 ESA 函数与 Pages。静态资源目录为 Vite 的 dist，未命中文件时回退到 index.html。
+  "name": "deploy-demo",
+  "description": "同时部署到阿里云 ESA、Vercel 与 Cloudflare 的 React 演示站点",
+  "assets": {
+    "directory": "./dist",
+    "notFoundStrategy": "singlePageApplication"
+  }
+}

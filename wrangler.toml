@@ -1,0 +1,5 @@
+# Cloudflare Pages. CI uploads ./dist with `wrangler pages deploy`.
+# SPA fallback for Pages lives in public/_redirects (copied into dist).
+name = "deploy-demo"
+compatibility_date = "2026-10-12"
+pages_build_output_dir = "./dist"
