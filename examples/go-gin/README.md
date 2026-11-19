@@ -22,33 +22,30 @@ go build -o app .
 
 ## 云端构建
 
-在仓库根目录、Flow 托管 Linux 构建环境中执行：
+脚本只允许在 Flow 托管 Linux 构建环境中执行，其他系统会直接失败。在仓库根目录执行：
 
 ```bash
 export CI_COMMIT_SHA=<提交 SHA>
 export PIPELINE_ID=<流水线 ID>
 export BUILD_NUMBER=<运行编号>
-export EFC_RUNTIME=<P0 确认的 EFC go runtime>
 bash ci/build-go.sh go-gin
 ```
 
-脚本以 `CGO_ENABLED=0 GOOS=linux GOARCH=${GOARCH:-amd64}` 交叉编译 `app`（计划确认目标架构后可改 `GOARCH`），生成 `build_id.txt` 与 `conf.jsonc`，打包后在临时目录解包启动，校验 `/healthz`、`/hello`、`/echo` 和 `Cache-Control: no-store`，最后输出：
+脚本以 `CGO_ENABLED=0 GOOS=linux GOARCH=${GOARCH:-amd64}` 交叉编译 `app`（计划确认目标架构后可改 `GOARCH`），生成 `build_id.txt`，打包后在临时目录解包启动，校验 `/healthz`、`/hello`、`/echo` 和 `Cache-Control: no-store`，最后输出：
 
 ```text
-dist/go-gin-<build_id>.zip
+dist/code.zip
 dist/build-info.txt
 ```
 
-包结构：
+`code.zip` 根目录内容：
 
 ```text
-go-gin-<build_id>.zip
-└── fc/
-    ├── code.zip     # app + build_id.txt
-    └── conf.jsonc   # runtime / entrypoint ["./app"] / port 3000
+app
+build_id.txt
 ```
 
-注意：解包启动校验只在 Linux 上执行，macOS 等环境会跳过运行校验，仅产出 ZIP。
+启动命令（`./app`）、工作目录 `/code` 和端口 3000 在部署入口配置，包内不包含 `conf.jsonc`。
 
 ## 接口
 

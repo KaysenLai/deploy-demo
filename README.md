@@ -43,37 +43,33 @@ cd examples/go-echo && go run .
 
 ## 云端构建
 
-在 Flow 托管 Linux 构建环境、仓库根目录执行：
+脚本只允许在 Flow 托管 Linux 构建环境执行，非 Linux 直接失败。在仓库根目录运行：
 
 ```bash
 bash ci/build-python.sh python-fastapi   # 或 python-flask
 bash ci/build-go.sh go-gin               # 或 go-echo
 ```
 
-必需环境变量：
+环境变量：
 
 | 变量 | 说明 |
 | --- | --- |
 | `CI_COMMIT_SHA` / `PIPELINE_ID` / `BUILD_NUMBER` | 由 Flow 提供，缺失即失败 |
-| `EFC_RUNTIME` | EFC 运行时名称，P0 确认前不预置默认值 |
-| `EFC_SPEC` | 可选，默认 `1C2G` |
-| `EFC_PYTHON_ENTRY` | 可选，Python 解释器命令，默认 `python3` |
+| `GOARCH` | 可选，Go 目标架构，默认 `amd64` |
 
 产物位于 `dist/`：
 
 ```text
 dist/
-├── <demo>-<build_id>.zip
+├── code.zip
 └── build-info.txt
 ```
 
-ZIP 结构：
+`code.zip` 根目录内容：
 
 ```text
-<demo>-<build_id>.zip
-└── fc/
-    ├── code.zip     # Python: app.py + vendor/ + build_id.txt；Go: app + build_id.txt
-    └── conf.jsonc   # runtime / entrypoint / 端口 3000
+Python: app.py + vendor/ + build_id.txt
+Go:     app + build_id.txt
 ```
 
-`conf.jsonc` 的字段名沿用现有 Node 产物的写法；EFC 协议最终字段以 P0 确认为准，确认后只需改构建脚本一处。
+包内不含 `conf.jsonc`；runtime、启动命令、工作目录 `/code`、`PYTHONPATH=vendor` 和端口 3000 在部署入口配置。

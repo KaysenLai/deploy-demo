@@ -24,35 +24,31 @@ BUILD_ID=dev-1 python -m gunicorn --bind 0.0.0.0:3000 --workers 1 --access-logfi
 
 ## 云端构建
 
-在仓库根目录、Flow 托管 Linux 构建环境中执行：
+脚本只允许在 Flow 托管 Linux 构建环境中执行，其他系统会直接失败。在仓库根目录执行：
 
 ```bash
 export CI_COMMIT_SHA=<提交 SHA>
 export PIPELINE_ID=<流水线 ID>
 export BUILD_NUMBER=<运行编号>
-export EFC_RUNTIME=<P0 确认的 EFC python runtime>
 bash ci/build-python.sh python-flask
 ```
 
-可选：`EFC_SPEC`（默认 `1C2G`）、`EFC_PYTHON_ENTRY`（默认 `python3`）。
-
-脚本会安装依赖到 `vendor/`、生成 `build_id.txt` 与 `conf.jsonc`，打包后在临时目录解包启动，校验 `/healthz`、`/hello`、`/echo` 和 `Cache-Control: no-store`，最后输出：
+脚本会安装依赖到 `vendor/`、生成 `build_id.txt`，打包后在临时目录解包启动，校验 `/healthz`、`/hello`、`/echo` 和 `Cache-Control: no-store`，最后输出：
 
 ```text
-dist/python-flask-<build_id>.zip
+dist/code.zip
 dist/build-info.txt
 ```
 
-包结构：
+`code.zip` 根目录内容：
 
 ```text
-python-flask-<build_id>.zip
-└── fc/
-    ├── code.zip     # app.py + vendor/ + build_id.txt
-    └── conf.jsonc   # runtime / entrypoint / port 3000
+app.py
+vendor/
+build_id.txt
 ```
 
-部署时解压到 `/code`，以 `PYTHONPATH=vendor` 启动。
+启动命令（`python3 -m gunicorn --bind 0.0.0.0:3000 --workers 1 --access-logfile - app:app`）、工作目录 `/code` 和 `PYTHONPATH=vendor` 在部署入口配置，包内不包含 `conf.jsonc`。
 
 ## 接口
 
