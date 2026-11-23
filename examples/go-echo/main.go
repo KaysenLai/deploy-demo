@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,7 +15,6 @@ import (
 const (
 	demo     = "go-echo"
 	greeting = "Hello from the ESA Python/Go MVP (Echo)."
-	addr     = "0.0.0.0:3000"
 )
 
 func readBuildID() string {
@@ -34,6 +34,11 @@ func readBuildID() string {
 
 func main() {
 	buildID := readBuildID()
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "3000"
+	}
+	addr := net.JoinHostPort("0.0.0.0", port)
 
 	e := echo.New()
 	e.Use(middleware.Logger())
