@@ -1,0 +1,8 @@
+{
+  "framework": "fastapi",
+  "regionFunction": {
+    "runtime": "python3.12",
+    "root": ".",
+    "entrypoint": "app:app"
+  }
+}

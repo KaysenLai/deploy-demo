@@ -1,0 +1,8 @@
+{
+  "framework": "django",
+  "regionFunction": {
+    "runtime": "python3.12",
+    "root": ".",
+    "entrypoint": "project.asgi:application"
+  }
+}
