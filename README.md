@@ -1,78 +1,127 @@
 # deploy-demo
 
-ESA Python / Go MVP 的最小部署 Demo。每个 Demo 是单进程 HTTP 服务，监听 `0.0.0.0:3000`，只依赖框架原生能力。
+Python / Go MVP 示例。Python 已提供配置驱动的 Framework 和 Functions 代码；部署产物必须由云效 Flow 从 GitHub 拉取源码后生成。代码准备完成不代表 ESA/EFC、Flow 或普通 FC 已通过运行验收。
 
-## 目录
+## 示例与配置
 
-```text
-examples/
-├── python-fastapi/    # app.py + requirements.txt
-├── python-flask/      # app.py + requirements.txt
-├── go-gin/            # main.go + go.mod + go.sum
-└── go-echo/           # main.go + go.mod + go.sum
-ci/
-├── build-python.sh    # 在云效 Flow 中安装依赖、打包并做解包启动校验
-└── build-go.sh        # 在云效 Flow 中编译、打包并做解包启动校验
+每个 `examples` 子目录是独立应用，配置位于各自的 `esa.jsonc`。
+
+| 示例 | 模式 | 入口 | 依赖清单 |
+| --- | --- | --- | --- |
+| `python-fastapi` | Framework，ASGI | `app:app` | `requirements.txt` |
+| `python-flask` | Framework，WSGI | `app:app` | `requirements.txt` |
+| `python-django` | Framework，ASGI | `project.asgi:application` | `requirements.txt` |
+| `python-functions` | Functions，三个独立入口 | `backend/api/**/*.py` | `backend/requirements.txt` |
+| `go-gin` / `go-echo` | 历史 Go HTTP 示例 | `main.go` | `go.mod` / `go.sum` |
+
+Framework 配置示例：
+
+```json
+{
+  "framework": "fastapi",
+  "regionFunction": {
+    "runtime": "python3.12",
+    "root": ".",
+    "entrypoint": "app:app"
+  }
+}
 ```
 
-## 接口
+Functions 配置示例：
 
-| 接口 | 行为 |
-| --- | --- |
-| `GET /healthz` | 返回 200 |
-| `GET /hello` | 返回 `demo`、`build_id`、`greeting` |
-| `POST /echo` | 返回收到的 JSON |
+```json
+{
+  "framework": null,
+  "regionFunction": {
+    "runtime": "python3.12",
+    "root": "./backend"
+  }
+}
+```
 
-所有响应带 `Cache-Control: no-store`。`build_id` 读取运行目录下由构建脚本写入的 `build_id.txt`，本地手动运行时回退到环境变量 `BUILD_ID` 或 `local-dev`。
+`root` 相对配置目录；Functions 不配置 `entrypoint`，安装清单在 root 下，递归扫描 root/api。`framework: null` 是明确选择 Functions，不会被 FastAPI/Flask 依赖覆盖。没有 `mode`、`apiDirectory` 或第二套安装/构建配置。
 
-## 本地运行
+MVP 支持上述字段及 `regionFunction.entry`、顶层 `installCommand`/`buildCommand`；其他未实现字段明确失败，不宣称完整平台 Schema 已支持。JSONC 由构建期固定版本的 JSON5 解析器读取，支持行/块注释、尾逗号，并拒绝重复键；示例自身使用标准 JSON 写法。
+
+## HTTP 行为
+
+Framework：
+- `GET /healthz`：业务健康响应；适配器不占用此路径。
+- `GET /hello`：`demo`、`build_id`、`greeting`、`instance_id`。
+- `POST /echo`：回显 JSON 与方法、path、原始 query/URI、白名单请求头；非法 JSON 返回 400。
+- FastAPI/Flask 的 `GET /stream`：三个 SSE 事件，间隔 0.2 秒，逐块返回。
+
+Functions：
+
+| 文件 | 导出 | 示例路径与行为 |
+| --- | --- | --- |
+| `backend/api/index.py` | ASGI `app` | `GET/POST /api`；`GET /api?stream=1` 输出三个 SSE 事件 |
+| `backend/api/users/echo.py` | WSGI `application` | `GET/POST /api/users/echo` |
+| `backend/api/hello.py` | `BaseHTTPRequestHandler` 子类 `handler` | `GET/POST /api/hello`；未实现方法保留标准 501 |
+
+三入口回显 `entry`、`build_id`、`instance_id` 和请求信息；`_shared.py` 与 `__init__.py` 入包但不生成路由。正常 JSON 与流式响应带 `Cache-Control: no-store`，不回显授权/Cookie 等敏感头。handler 的 JSON 请求体上限为 1 MiB。
+
+业务仅导出对象，服务器由启动适配器管理。Functions 不合并 dispatcher；同一代码包供三个独立函数使用，各进程仅导入其入口及依赖链。表中路径是目标 ESA 映射及样例业务路径，普通 FC 独立 URL 不代表 ESA 已实现统一 `/api` 路由。
+
+Django 是无数据库、无 admin、无会话的最小 ASGI 应用，不自动迁移或 collectstatic。默认每实例生成签名密钥，仅适合无持久会话演示；生产使用时需配置 `DJANGO_SECRET_KEY` 并限制允许的 Host。
+
+## 本地只读检查
+
+无需安装业务依赖或生成部署 ZIP：
 
 ```bash
-# FastAPI
-cd examples/python-fastapi && pip install -r requirements.txt
-python -m uvicorn app:app --host 0.0.0.0 --port 3000
-
-# Flask
-cd examples/python-flask && pip install -r requirements.txt
-python -m gunicorn --bind 0.0.0.0:3000 --workers 1 --access-logfile - app:app
-
-# Gin / Echo
-cd examples/go-gin && go run .
-cd examples/go-echo && go run .
+python3 -B ci/python-build.py python-fastapi --inspect
+python3 -B ci/python-build.py python-flask --inspect
+python3 -B ci/python-build.py python-django --inspect
+python3 -B ci/python-build.py python-functions --inspect
 ```
 
-## 云端构建
+只检查配置、静态入口和路径，不代表实际协议导入、HTTP 或 FC 验证成功。示例配置是标准 JSON；如使用注释，检查环境需要构建期解析依赖。
 
-脚本只允许在 Flow 托管 Linux 构建环境执行，非 Linux 直接失败。在仓库根目录运行：
+## Flow 云构建
+
+在已批准的 Flow Linux Python 3.12 环境中，由 `DEMO` 选择一个示例：
 
 ```bash
-bash ci/build-python.sh python-fastapi   # 或 python-flask
-bash ci/build-go.sh go-gin               # 或 go-echo
+bash ci/build-python.sh "$DEMO"
 ```
 
-环境变量：
+必须提供 Flow 的 `CI_COMMIT_SHA`、`PIPELINE_ID`、`BUILD_NUMBER`，且源码 SHA 与检出的提交一致。脚本默认安装 root/requirements.txt，一次准备业务及服务器依赖；Python 没有默认用户构建。自定义命令在应用配置目录执行，空字符串跳过对应用户步骤；自定义安装应将可迁移依赖写入脚本提供的绝对路径 `ESA_VENDOR_DIR`，平台服务器依赖仍会准备。
 
-| 变量 | 说明 |
-| --- | --- |
-| `CI_COMMIT_SHA` / `PIPELINE_ID` / `BUILD_NUMBER` | 由 Flow 提供，缺失即失败 |
-| `GOARCH` | 可选，Go 目标架构，默认 `amd64` |
-
-产物位于 `dist/`：
+默认 uv/pyproject/Pipfile 安装工作流未实现，遇到这些输入会要求显式自定义安装，不误判为没有依赖。构建后按独立入口隔离导入，在干净临时目录解包，逐入口启动验证请求、响应与流式行为；任一失败不输出成功上传制品。不复制本地虚拟环境，不覆盖已有非空 dist 或同一构建目录。
 
 ```text
 dist/
 ├── code.zip
-└── build-info.txt
+├── build-info.txt
+└── deployment.json
+
+code.zip/
+├── 应用源码（以 regionFunction.root 为根）
+├── vendor/
+├── build_id.txt
+├── runtime.json
+└── esa_runtime.py
 ```
 
-`code.zip` 根目录内容：
+`deployment.json` 记录 SHA、Flow 身份、Python/ABI/架构、ZIP 摘要、入口、协议、目标路由、启动参数和解包校验结果。每次构建的运行标识来自包内 `build_id.txt`；本地源码读取缺失时仅用于示例回退为 `BUILD_ID` 或 `local-dev`。
 
-```text
-Python: app.py + vendor/ + build_id.txt
-Go:     app + build_id.txt
+## 普通 FC 候选启动
+
+候选为 `custom.debian12` 的 ZIP 部署，显式设置 `PORT=3000` 与 `customRuntimeConfig.port=3000`。[FC 官方说明](https://help.aliyun.com/document_detail/2513499.html)列出的默认 `/usr/bin/python3` 是 3.11.2，Python 3.12.4 位于 `/opt/python3.12`，另注明需要 `Python312` 公共层版本 1。部署前必须核实杭州公共层可用性、实际解释器、ABI 和系统库；清单只记录前置要求，不自动配置层或改变 runtime。
+
+以 `/code` 为候选工作目录，使用显式的 Python 3.12 解释器路径，运行参数见部署清单，例如：
+
+```bash
+/opt/python3.12/bin/python3 -I -S -B /code/esa_runtime.py serve --entry framework
+/opt/python3.12/bin/python3 -I -S -B /code/esa_runtime.py serve --entry api/index.py
+/opt/python3.12/bin/python3 -I -S -B /code/esa_runtime.py serve --entry api/users/echo.py
+/opt/python3.12/bin/python3 -I -S -B /code/esa_runtime.py serve --entry api/hello.py
 ```
 
-包内不含 `conf.jsonc`；runtime、启动命令、工作目录 `/code`、`PYTHONPATH=vendor` 和端口 3000 在部署入口配置。
+各命令对应独立函数，不在同一个函数同时运行全部入口。适配器按固化协议调用 Uvicorn、Gunicorn 或 ThreadingHTTPServer；隔离宿主 site-packages/PYTHONPATH，加载包内 vendor，不在部署或冷启动阶段联网安装。
+
+FC 账号/地域、解释器路径、CPU/ABI/系统库和合法 OSS 读取方式仍须核实；清单中的目标兼容性、OSS 回读与 FC 验证默认标记 false。FC 不直接读取 esa.jsonc，不提交 EFC conf.jsonc 或 ESA index.zip。本轮未提交/推送 Git、触发新 Flow 或部署 FC；这些共享状态操作需要另行授权。
 
 ## Go MVP
 
