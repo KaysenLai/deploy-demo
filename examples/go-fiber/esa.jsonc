@@ -1,0 +1,8 @@
+// Go framework 模式（Fiber v2）
+{
+  "name": "go-fiber",
+  "framework": "go",
+  "regionFunction": {
+    "runtime": "go"
+  }
+}

@@ -1,101 +1,49 @@
 import json
 import os
 import time
-from pathlib import Path
-from urllib.parse import quote
-from uuid import uuid4
 
-from flask import Flask, Response, jsonify, request
-
-DEMO = "python-flask"
-GREETING = "Hello from the ESA Python/Go MVP (Flask)."
-SAFE_HEADERS = (
-    "host", "content-type", "content-length", "user-agent",
-    "x-request-id", "x-demo-header", "x-test-header",
-)
-
-app = Flask(__name__)
+from flask import Flask, Response, request, stream_with_context
 
 
-def read_build_id() -> str:
-    build_id_file = Path(__file__).with_name("build_id.txt")
-    if build_id_file.is_file():
-        value = build_id_file.read_text(encoding="utf-8").strip()
-        if value:
-            return value
-    return os.environ.get("BUILD_ID", "local-dev")
+def create_app():
+    app = Flask(__name__)
+
+    @app.get("/")
+    def index():
+        return {"example": "python-flask", "mode": "framework", "protocol": "wsgi"}
+
+    @app.get("/items/<int:item_id>")
+    def get_item(item_id):
+        return {"id": item_id}
+
+    @app.post("/echo")
+    def echo():
+        payload = request.get_json(silent=True)
+        if payload is None:
+            return {"error": "request body must be JSON"}, 400
+        return {
+            "method": request.method,
+            "path": request.path,
+            "query": request.args.to_dict(),
+            "body": payload,
+        }
+
+    @app.get("/stream")
+    def stream():
+        def events():
+            for seq in range(3):
+                yield f"data: {json.dumps({'seq': seq})}\n\n"
+                time.sleep(0.2)
+
+        return Response(stream_with_context(events()), mimetype="text/event-stream")
+
+    return app
 
 
-BUILD_ID = read_build_id()
-INSTANCE_ID = str(uuid4())
-print(json.dumps({
-    "event": "init", "demo": DEMO,
-    "build_id": BUILD_ID, "instance_id": INSTANCE_ID,
-}), flush=True)
+# 工厂模式必须在模块顶层实例化并赋值给 app，平台按 app:app 导入
+app = create_app()
 
 
-def identity() -> dict:
-    return {"demo": DEMO, "build_id": BUILD_ID, "instance_id": INSTANCE_ID}
-
-
-def request_info() -> dict:
-    query = request.query_string.decode("latin-1")
-    raw_uri = (
-        request.environ.get("RAW_URI") or request.environ.get("REQUEST_URI")
-        or quote(request.path, safe="/") + ("?" + query if query else "")
-    )
-    return {
-        "method": request.method,
-        "path": request.path,
-        "query": query,
-        "raw_uri": raw_uri,
-        "headers": {
-            name: request.headers[name]
-            for name in SAFE_HEADERS if name in request.headers
-        },
-    }
-
-
-def reject_constant(value: str):
-    raise ValueError(f"Invalid JSON constant: {value}")
-
-
-@app.after_request
-def disable_cache(response):
-    response.headers["Cache-Control"] = "no-store"
-    return response
-
-
-@app.get("/healthz")
-def healthz():
-    return jsonify(status="ok")
-
-
-@app.get("/hello")
-def hello():
-    return jsonify(**identity(), greeting=GREETING)
-
-
-@app.post("/echo")
-def echo():
-    try:
-        received = json.loads(request.get_data(), parse_constant=reject_constant)
-    except (ValueError, UnicodeError):
-        return jsonify(error="Invalid JSON"), 400
-    return jsonify(**identity(), received=received, request=request_info())
-
-
-def stream_events():
-    for index in range(1, 4):
-        data = json.dumps({**identity(), "index": index}, separators=(",", ":"))
-        yield f"event: message\ndata: {data}\n\n"
-        if index < 3:
-            time.sleep(0.2)
-
-
-@app.get("/stream")
-def stream():
-    return Response(
-        stream_events(), mimetype="text/event-stream",
-        headers={"X-Accel-Buffering": "no"},
-    )
+if __name__ == "__main__":
+    # 仅用于本地调试；平台导入模块时不会执行
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "3000")))

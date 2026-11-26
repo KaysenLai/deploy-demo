@@ -1,0 +1,8 @@
+// Go framework 模式（Chi）
+{
+  "name": "go-chi",
+  "framework": "go",
+  "regionFunction": {
+    "runtime": "go"
+  }
+}

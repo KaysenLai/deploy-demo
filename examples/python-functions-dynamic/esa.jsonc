@@ -1,0 +1,8 @@
+// Python functions 模式：单段动态路由 [id]（文件名或目录名），参数注入 query（与 Vercel 一致，不支持 catch-all）
+{
+  "name": "python-functions-dynamic",
+  "framework": null,
+  "regionFunction": {
+    "runtime": "python3.12"
+  }
+}

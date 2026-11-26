@@ -1,0 +1,9 @@
+// 通用 ASGI（Starlette / Litestar / Quart 同理）：使用通用 Python 预设
+{
+  "name": "python-starlette",
+  "framework": "python",
+  "regionFunction": {
+    "runtime": "python3.12",
+    "entrypoint": "app:app"
+  }
+}

@@ -1,7 +1,0 @@
-{
-  "framework": "go",
-  "regionFunction": {
-    "runtime": "go",
-    "root": "."
-  }
-}

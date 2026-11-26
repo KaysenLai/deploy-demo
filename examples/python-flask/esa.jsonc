@@ -1,8 +1,8 @@
+// Flask framework 模式：入口按约定识别为 ./app.py 的 app（WSGI，经 a2wsgi 运行）
 {
+  "name": "python-flask",
   "framework": "flask",
   "regionFunction": {
-    "runtime": "python3.12",
-    "root": ".",
-    "entrypoint": "app:app"
+    "runtime": "python3.12"
   }
 }

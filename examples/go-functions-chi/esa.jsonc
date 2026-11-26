@@ -1,0 +1,8 @@
+// Go functions 模式（Chi）：chi.Router 实现了 http.Handler，Handler 内直接 ServeHTTP
+{
+  "name": "go-functions-chi",
+  "framework": null,
+  "regionFunction": {
+    "runtime": "go"
+  }
+}

@@ -1,7 +1,0 @@
-{
-  "framework": null,
-  "regionFunction": {
-    "runtime": "python3.12",
-    "root": "./backend"
-  }
-}

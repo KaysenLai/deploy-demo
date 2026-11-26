@@ -1,0 +1,8 @@
+// Go functions 模式（Gin）：Handler 内调用 engine.ServeHTTP
+{
+  "name": "go-functions-gin",
+  "framework": null,
+  "regionFunction": {
+    "runtime": "go"
+  }
+}

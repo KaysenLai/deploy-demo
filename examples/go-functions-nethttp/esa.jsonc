@@ -1,0 +1,8 @@
+// Go functions 模式（net/http）：平台生成 main 并内置路由表，编译为单个二进制
+{
+  "name": "go-functions-nethttp",
+  "framework": null,
+  "regionFunction": {
+    "runtime": "go"
+  }
+}

@@ -1,8 +1,13 @@
+// Django framework 模式：入口由 manage.py → settings 解析，ASGI_APPLICATION 优先
+// collectstatic 输出到 public/static，assets.directory 指向 public，/static/... 由 CDN 直接返回
 {
+  "name": "python-django",
   "framework": "django",
+  "buildCommand": "python manage.py collectstatic --noinput",
   "regionFunction": {
-    "runtime": "python3.12",
-    "root": ".",
-    "entrypoint": "project.asgi:application"
+    "runtime": "python3.12"
+  },
+  "assets": {
+    "directory": "./public"
   }
 }

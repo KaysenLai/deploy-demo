@@ -1,2 +1,1 @@
-Django==5.2.19
-uvicorn==0.39.0
+django==5.2.1
