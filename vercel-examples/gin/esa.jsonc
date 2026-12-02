@@ -1,0 +1,8 @@
+// Go framework 模式（Gin）：用户进程读取 PORT 并监听；静态文件已通过 go:embed 打进二进制
+{
+  "name": "gin",
+  "framework": "go",
+  "regionFunction": {
+    "runtime": "go"
+  }
+}

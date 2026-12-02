@@ -16,6 +16,8 @@ ESA 云函数 Python / Go 运行时的样例集，按《ESA 云函数支持 Pyth
 | `python-flask` | `flask` | 约定识别：`app.py` → `app:app`（工厂函数在模块顶层执行） | WSGI |
 | `python-django` | `django` | `manage.py` → settings，`ASGI_APPLICATION` 优先 | ASGI |
 | `python-starlette` | `python`（通用 ASGI） | `entrypoint: "app:app"` | ASGI |
+| `python-litestar` | `python`（通用 ASGI） | `entrypoint: "app:app"` | ASGI |
+| `python-quart` | `python`（通用 ASGI） | `entrypoint: "app:app"` | ASGI |
 | `python-bottle` | `python`（通用 WSGI） | `entrypoint: "app:app"` | WSGI |
 
 这些示例的路由一致，方便统一回归：
@@ -105,6 +107,6 @@ functions 模式需要平台的 dispatcher（Python）或生成的 `main`（Go�
 
 - **Go framework**：5 个示例都以 `GOOS=linux GOARCH=amd64 CGO_ENABLED=0` 编译通过并通过 `go vet`。在本机启动后，`/`、`/items/42`、`/echo`（包括非法 JSON 返回 400 的情况）和 `/stream` 的结果都符合预期。
 - **Go functions**：在临时目录中把每个入口单独放进一个包（方括号文件名已改名），生成 `main` 后调用，所有路由、参数注入和 SSE 的结果都符合预期。
-- **Python**：在 Python 3.12 中模拟 `esa_runtime` 的处理流程：ASGI 直接调用；WSGI 经 a2wsgi 调用；`handler` 用内存流驱动；functions 模式按文件路径加载并向 query 注入路由参数。10 个示例全部通过。Django 已验证 `collectstatic`，admin 登录页能正常引用 `/static/admin/css/...`。
+- **Python**：在 Python 3.12 中模拟 `esa_runtime` 的处理流程：ASGI 直接调用；WSGI 经 a2wsgi 调用；`handler` 用内存流驱动；functions 模式按文件路径加载并向 query 注入路由参数。12 个示例全部通过，其中新增的 Litestar、Quart 已按同样流程验证 `/`、`/items/42`、`/echo`（含非法 JSON 返回 400）和 `/stream`。Django 已验证 `collectstatic`，admin 登录页能正常引用 `/static/admin/css/...`。
 
 以上都是本机验证，**不代表已经在云效 Flow 或 FC 上通过验收**。

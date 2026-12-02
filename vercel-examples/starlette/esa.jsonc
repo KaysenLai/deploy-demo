@@ -1,0 +1,12 @@
+// 通用 ASGI（Starlette）：使用通用 Python 预设
+{
+  "name": "starlette",
+  "framework": "python",
+  "regionFunction": {
+    "runtime": "python3.12",
+    "entrypoint": "main:app"
+  },
+  "assets": {
+    "directory": "./public"
+  }
+}
