@@ -1,17 +1,13 @@
 # 后端真实开源项目样例集
 
-这里登记 8 个 Flask 项目、9 个 FastAPI 项目，以及 Gin 5 个、Echo 5 个、Fiber 5 个、Chi 4 个 Go 项目，包含真实应用、项目模板及教程／架构示例，供后端工程形态研究、框架识别、构建与部署适配参考。
+这里登记 Fiber 5 个、Chi 4 个 Go 后端项目，包含项目模板、分层架构、最小化骨架与可裁剪模板，供后端工程形态研究、框架识别、构建与部署适配参考。
 
-当前实际收录 35 个项目的源码快照：Superset 目录为空，暂未收录源码；go8 未声明许可证，复用前需核实授权。所有项目均不包含上游 Git 历史，也不是 Git submodule。
+当前实际收录 9 个项目的源码快照：go8 未声明许可证，复用前需核实授权。所有项目均不包含上游 Git 历史，也不是 Git submodule。
 
 ## 分类入口
 
 | 框架 | 目录与项目介绍 | 主要覆盖特征 |
 | --- | --- | --- |
-| Flask | [python-flask/README.md](python-flask/README.md) | REST API、应用工厂与蓝图、Jinja 页面与表单、SQLAlchemy / SQLite / PostgreSQL、SaaS 多租户、Celery、Socket.IO |
-| FastAPI | [python-fastapi/README.md](python-fastapi/README.md) | REST、同步／异步 ORM、MongoDB ODM、DDD / CQRS、RBAC、后台任务、原生 WebSocket / SSE、Jinja2 / HTMX、静态资源、文件上传、AI 服务 |
-| Go Gin | [go-gin/README.md](go-gin/README.md) | 全栈管理平台、模块化 API 框架、清洁架构、REST 样板、分层微服务；MySQL / MongoDB / PostgreSQL / Redis、JWT / RBAC、Docker / Compose / Kubernetes |
-| Go Echo | [go-echo/README.md](go-echo/README.md) | 分层 Clean Architecture、事件驱动微服务 / Saga、全栈服务端渲染脚手架、经典 MVC 样例、JWT / Session 认证、MySQL / PostgreSQL / SQLite、gRPC / grpc-gateway、Swagger |
 | Go Fiber | [go-fiber/README.md](go-fiber/README.md) | 官方 Fiber v3 最小样板、CLI 生产模板、Clean Architecture + Kafka、全栈 Web 模板、REST API 样板；PostgreSQL / MySQL / SQL Server / Redis、JWT / OAuth2 / Session、Docker / Compose |
 | Go Chi | [go-chi/README.md](go-chi/README.md) | 生产级 REST 样板、分层 API starter kit、可裁剪 OpenAPI 模板、经典最小化骨架；PostgreSQL / MySQL / SQLite / Redis、JWT / Session / RBAC、Swagger / OpenAPI、Docker / Compose / Helm |
 
