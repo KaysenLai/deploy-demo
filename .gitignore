@@ -5,6 +5,9 @@ __pycache__/
 .venv/
 vendor/
 .DS_Store
+.esa-scratch/
+server-mac
+staticfiles/
 real-examples/**/.env
 real-examples/**/.env.local
 real-examples/**/.env.production
