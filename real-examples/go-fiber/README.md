@@ -4,7 +4,7 @@
 
 筛选兼顾 GitHub 星标、开源许可、Fiber 版本、工程入口差异和特征互补性：保留唯一的 Fiber v3 官方样板，同时覆盖无数据库／内存存储、PostgreSQL／MySQL、GORM 多数据库、Kafka 消息消费、服务端渲染页面等形态。
 
-**以下特征已通过 README、依赖配置及关键源码核验；未安装依赖、运行应用或验证部署。** 仓库名称中的 "production-ready" 或 "boilerplate" 不代表本样例集对其生产可用性作出保证。
+**以下特征已通过 README、依赖配置及关键源码核验。2026-12-11 另对 `gofiber-boilerplate` 完成了本地启动验证（内存存储、`go run app.go -port=:8112`、`GET /api/v1/users` 200）；其余 4 个项目未启动。** 仓库名称中的 "production-ready" 或 "boilerplate" 不代表本样例集对其生产可用性作出保证。
 
 ## 项目清单
 
@@ -61,5 +61,5 @@
 - 5 个项目以普通源码快照纳入父仓库，不包含上游 `.git`，也不是 Git submodule；无需初始化子模块。
 - 最初全部使用 `--depth=1` 浅克隆；当前仅收录本地检出的工作树，不包含上游 Git 历史。
 - 真实 `.env` 与本地凭据不纳入提交，示例配置及许可证保留；运行前请按上游说明补齐配置。
-- 克隆后已核验远程地址、HEAD、浅克隆状态及干净工作区；该核验不包含依赖解析、应用启动、接口测试或部署测试。
+- 克隆后已核验远程地址、HEAD、浅克隆状态及干净工作区。`gofiber-boilerplate` 另行完成了本地启动与 `/api/v1/users` 调用；其余项目仍未做运行验证。
 - 本文件介绍 `real-examples/go-fiber/` 内的 Fiber 样例；其他语言分类与入口见[上级 README](../README.md)。

@@ -1,0 +1,10 @@
+__pycache__
+app.egg-info
+*.pyc
+.mypy_cache
+.coverage
+htmlcov
+.cache
+.venv
+# 本地 SQLite 数据库（run-local.sh 生成）
+local-dev.db

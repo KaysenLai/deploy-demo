@@ -110,3 +110,18 @@ functions 模式需要平台的 dispatcher（Python）或生成的 `main`（Go�
 - **Python**：在 Python 3.12 中模拟 `esa_runtime` 的处理流程：ASGI 直接调用；WSGI 经 a2wsgi 调用；`handler` 用内存流驱动；functions 模式按文件路径加载并向 query 注入路由参数。12 个示例全部通过，其中新增的 Litestar、Quart 已按同样流程验证 `/`、`/items/42`、`/echo`（含非法 JSON 返回 400）和 `/stream`。Django 已验证 `collectstatic`，admin 登录页能正常引用 `/static/admin/css/...`。
 
 以上都是本机验证，**不代表已经在云效 Flow 或 FC 上通过验收**。
+
+## 真实开源 Boilerplate 样例集（real-examples）
+
+`real-examples/` 是独立于上面最小示例的另一组样例：从 GitHub 挑选 19 个有代表性的开源 Boilerplate，覆盖 12 个 Python / Go 框架（FastAPI、Flask、Django、Starlette、Litestar、Quart、Bottle、Gin、Echo、Chi、Fiber、net/http），全部在本地不构建前端、不启动 Docker 的前提下完成启动验证。
+
+- 每个项目保留上游目录结构和 LICENSE，只做"去外部依赖"的最小改造：PostgreSQL/MySQL → SQLite，Redis/Kafka/SMTP/OAuth/S3 关闭或替换为内存实现，统一通过各自目录下的 `run-local.sh` 启动。
+- 测试重点是"部署后能否被 HTTP 调用通"，不是业务完整性；具体命令、端口、mock 方式和实测状态码见 [`real-examples/TEST-CASES.md`](real-examples/TEST-CASES.md)。
+- 框架/项目清单与端口分配见 [`real-examples/README.md`](real-examples/README.md)。
+
+| 语言 | 框架 | 数量 |
+| --- | --- | --- |
+| Python | FastAPI、Flask、Django、Starlette、Litestar、Quart、Bottle | 7 |
+| Go | Gin、Echo、Chi、Fiber、net/http | 5 |
+
+> 注意：这些项目是上游代码快照，仅用于本地部署/网关联调验证，不等于上游的生产最佳实践。
