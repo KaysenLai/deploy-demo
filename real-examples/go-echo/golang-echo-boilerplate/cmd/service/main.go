@@ -13,7 +13,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/nix-united/golang-echo-boilerplate/docs"
 	"github.com/nix-united/golang-echo-boilerplate/internal/config"
-	"github.com/nix-united/golang-echo-boilerplate/internal/db"
 	"github.com/nix-united/golang-echo-boilerplate/internal/repositories"
 	"github.com/nix-united/golang-echo-boilerplate/internal/server"
 	"github.com/nix-united/golang-echo-boilerplate/internal/server/handlers"
@@ -27,7 +26,6 @@ import (
 	"github.com/nix-united/golang-echo-boilerplate/internal/slogx"
 
 	"github.com/caarlos0/env/v11"
-	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/joho/godotenv"
 )
 
@@ -69,31 +67,16 @@ func run() error {
 		return fmt.Errorf("init logger: %w", err)
 	}
 
-	gormDB, err := db.NewGormDB(cfg.DB)
-	if err != nil {
-		return fmt.Errorf("new db connection: %w", err)
-	}
-
-	userRepository := repositories.NewUserRepository(gormDB)
+	// In-memory repositories replace the database entirely.
+	userRepository := repositories.NewUserRepository()
 	userService := user.NewService(userRepository)
 
-	postRepository := repositories.NewPostRepository(gormDB)
+	postRepository := repositories.NewPostRepository()
 	postService := post.NewService(postRepository)
 
-	// Upstream resolves the Google OIDC discovery document over the network at
-	// startup. The local sample skips that call unless a client ID is provided,
-	// so the service can boot offline; /google-oauth then returns an error.
-	var verifier oauth.Verifier
-	if cfg.OAuth.ClientID == "" {
-		verifier = oauth.DisabledVerifier{}
-	} else {
-		provider, err := oidc.NewProvider(context.Background(), "https://accounts.google.com")
-		if err != nil {
-			return fmt.Errorf("oidc.NewProvider: %w", err)
-		}
-
-		verifier = provider.Verifier(&oidc.Config{ClientID: cfg.OAuth.ClientID})
-	}
+	// OIDC discovery is never requested. The disabled verifier keeps the
+	// /google-oauth route registered and returns an error without network I/O.
+	var verifier oauth.Verifier = oauth.DisabledVerifier{}
 
 	tokenService := token.NewService(
 		time.Now,
@@ -124,13 +107,10 @@ func run() error {
 		RequestLoggerMiddleware:   reguestLoggerMiddleware,
 		RequestDebuggerMiddleware: requestDebuggerMiddleware,
 	})
-	if err != nil {
-		return fmt.Errorf("configure routes: %w", err)
-	}
 
 	app := server.NewServer(engine)
 	go func() {
-		if err = app.Start(cfg.HTTP.Port); err != nil {
+		if err := app.Start(cfg.HTTP.Port); err != nil {
 			slog.Error("Server error", "err", err.Error())
 		}
 	}()
@@ -144,15 +124,6 @@ func run() error {
 
 	if err := app.Shutdown(shutdownCtx); err != nil {
 		return fmt.Errorf("http server shutdown: %w", err)
-	}
-
-	dbConnection, err := gormDB.DB()
-	if err != nil {
-		return fmt.Errorf("get db connection: %w", err)
-	}
-
-	if err := dbConnection.Close(); err != nil {
-		return fmt.Errorf("close db connection: %w", err)
 	}
 
 	return nil

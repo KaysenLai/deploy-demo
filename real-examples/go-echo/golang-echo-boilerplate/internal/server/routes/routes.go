@@ -21,7 +21,7 @@ type Handlers struct {
 	RequestDebuggerMiddleware echo.MiddlewareFunc
 }
 
-func ConfigureRoutes(handlers Handlers) *echo.Echo {
+func ConfigureRoutes(h Handlers) *echo.Echo {
 	engine := echo.New()
 
 	// The request logger/debugger middlewares wrap handler errors with fmt.Errorf.
@@ -46,7 +46,13 @@ func ConfigureRoutes(handlers Handlers) *echo.Echo {
 		return c.NoContent(http.StatusOK)
 	})
 
-	api := engine.Group("", handlers.RequestLoggerMiddleware)
+	// Public mock endpoints registered directly with Echo's engine.GET,
+	// outside the authenticated route groups.
+	engine.GET("/mock/sync", handlers.MockSync)
+	engine.GET("/mock/async", handlers.MockAsync)
+	engine.GET("/mock/items/:id", handlers.MockItem)
+
+	api := engine.Group("", h.RequestLoggerMiddleware)
 
 	// Private API routes initialization.
 	//
@@ -54,21 +60,21 @@ func ConfigureRoutes(handlers Handlers) *echo.Echo {
 	// Do NOT log request or response bodies; doing so could expose client information.
 	privateAPI := api.Group("")
 
-	privateAPI.POST("/login", handlers.AuthHandler.Login)
-	privateAPI.POST("/register", handlers.RegisterHandler.Register)
-	privateAPI.POST("/google-oauth", handlers.OAuthHandler.GoogleOAuth)
-	privateAPI.POST("/refresh", handlers.AuthHandler.RefreshToken)
+	privateAPI.POST("/login", h.AuthHandler.Login)
+	privateAPI.POST("/register", h.RegisterHandler.Register)
+	privateAPI.POST("/google-oauth", h.OAuthHandler.GoogleOAuth)
+	privateAPI.POST("/refresh", h.AuthHandler.RefreshToken)
 
 	// Authorized API route initialization.
 	//
 	// These endpoints implement the core application logic and require authentication
 	// before they can be accessed.
-	authorizedAPI := api.Group("", handlers.RequestDebuggerMiddleware, handlers.AuthMiddleware)
+	authorizedAPI := api.Group("", h.RequestDebuggerMiddleware, h.AuthMiddleware)
 
-	authorizedAPI.POST("/posts", handlers.PostHandler.CreatePost)
-	authorizedAPI.GET("/posts", handlers.PostHandler.GetPosts)
-	authorizedAPI.PUT("/posts/:id", handlers.PostHandler.UpdatePost)
-	authorizedAPI.DELETE("/posts/:id", handlers.PostHandler.DeletePost)
+	authorizedAPI.POST("/posts", h.PostHandler.CreatePost)
+	authorizedAPI.GET("/posts", h.PostHandler.GetPosts)
+	authorizedAPI.PUT("/posts/:id", h.PostHandler.UpdatePost)
+	authorizedAPI.DELETE("/posts/:id", h.PostHandler.DeletePost)
 
 	return engine
 }

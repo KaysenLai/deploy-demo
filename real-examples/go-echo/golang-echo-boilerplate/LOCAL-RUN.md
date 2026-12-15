@@ -98,3 +98,27 @@ GET  /posts/999 (Bearer JWT)                  => 404 | {"message":"Not Found"}
 
 - 完整上游代码：`cmd/`、`internal/`、`migrations/`、`tests/`、`deploy/`、`Dockerfile`、`Makefile`、`compose.yml`。
 - 本地新增：`run-local.sh`、`docs/docs.go`、`internal/db/mysql.go`、`internal/services/oauth/disabled.go`、本文件；运行期产物 `runtime/echo.db` 已被 `.gitignore` 忽略。
+
+## Mock 接口与去依赖说明
+
+- **移除的 DB / 外部依赖**：`cmd/service/main.go` 不再导入 `internal/db`，启动与关闭流程不再调用 `db.NewGormDB`、`AutoMigrate` 或关闭数据库连接；运行期 SQLite 文件 `runtime/echo.db` 已删除。`internal/repositories` 的 User/Post 仓储改为 `sync.RWMutex + map` 内存实现，`NewUserRepository` / `NewPostRepository` 不再接收 GORM 连接。OIDC 初始化分支已删除，始终注入 `oauth.DisabledVerifier{}`，即使配置了 `OPEN_ID_CLIENT_ID` 也不会请求 `accounts.google.com` 发现文档；`Config` 不再包含 `DB` / `OAuth` 字段，不再解析 `DB_*` 与 `OPEN_ID_CLIENT_ID`。`run-local.sh`、`.env.dist`、`.env.testing` 中的 DB 连接串与 `EXPOSE_DB_PORT` 已清理。`internal/db/` 与 `migrations/` 仅作为上游/集成测试参考保留，运行入口不再引用。
+- **内存替代实现**：`internal/repositories/user_repository.go` 支持 Create/GetByID/GetUserByEmail/CreateUserAndOAuthProvider；`internal/repositories/post_reposititory.go` 支持 Create/GetPosts/GetPost/Update/Delete；注册/登录/刷新、文章 CRUD 均基于内存用户与文章数据（无预置用户，先 `POST /register` 再 `POST /login`）。
+- **新增公开 Mock 接口**（在 `internal/server/routes/routes.go` 以 Echo 原生 `engine.GET` 直接注册到 engine，未挂载 jwt 中间件，处理函数位于 `internal/server/handlers/mock_handler.go`）：
+  - `GET /mock/sync`：200，`application/json`，返回 `mock/mode=sync/framework=echo/items`（1~3 号 mock item）。
+  - `GET /mock/async`：200，`application/json`，在 handler 内启动 Go goroutine 计算任务结果，通过带缓冲 channel 回传后响应，`task={"id":1,"status":"done"}`；不共享可变状态，并发安全。
+  - `GET /mock/items/:id`：200，`application/json`，使用 Echo 路径参数 `:id`，`/mock/items/1` 返回 `item={"id":1,"name":"mock-item-1"}`。
+- **原有接口**：`/health` 200、`/swagger/index.html` 200 保持不变；`/posts` 无 token 仍由 JWT 中间件返回 401；`/google-oauth` 恒返回 400（OAuth 禁用，无外网请求）。
+- **验证方式**：
+  ```bash
+  go build ./...
+  HOST=0.0.0.0 PORT=8332 ACCESS_SECRET=dev REFRESH_SECRET=dev go run ./cmd/service &
+  curl -s http://127.0.0.1:8332/mock/sync
+  curl -s http://127.0.0.1:8332/mock/async
+  curl -s http://127.0.0.1:8332/mock/items/1
+  curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8332/health
+  curl -s http://127.0.0.1:8332/swagger/index.html
+  curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8332/posts
+  curl -s -X POST -H 'Content-Type: application/json' -d '{"email":"demo@example.com","name":"demo","password":"password123"}' http://127.0.0.1:8332/register
+  curl -s -X POST -H 'Content-Type: application/json' -d '{"email":"demo@example.com","password":"password123"}' http://127.0.0.1:8332/login
+  ```
+- **运行期仅需**：`PORT`（默认监听 `:port`，绑定所有网卡），可选 `HOST`（仅用于 Swagger host 展示）、`ACCESS_SECRET` / `REFRESH_SECRET`、`LOG_LEVEL`；无需 `DB_*`、`OPEN_ID_CLIENT_ID` 等连接类环境变量。

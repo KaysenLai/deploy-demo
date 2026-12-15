@@ -7,11 +7,12 @@ import (
 type Config struct {
 	Logger LogConfig
 	Auth   AuthConfig
-	OAuth  OAuthConfig
-	DB     DBConfig
 	HTTP   HTTPConfig
 }
 
+// DBConfig is kept only as a legacy type for the integration test package.
+// The running application no longer parses or uses any DB_* environment
+// variables because repositories are in-memory.
 type DBConfig struct {
 	User     string `env:"DB_USER"`
 	Password string `env:"DB_PASSWORD"`
@@ -28,6 +29,8 @@ type AuthConfig struct {
 	RefreshSecret        string        `env:"REFRESH_SECRET"`
 }
 
+// OAuthConfig is kept only for API compatibility. OIDC discovery is never
+// performed at startup; /google-oauth always uses the disabled verifier.
 type OAuthConfig struct {
 	ClientID string `env:"OPEN_ID_CLIENT_ID"`
 }
