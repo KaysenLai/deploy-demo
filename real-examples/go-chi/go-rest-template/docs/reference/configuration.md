@@ -53,9 +53,9 @@ Invalid values are reported together and the process exits before serving traffi
 | Variable | Default | Description |
 |---|---|---|
 | `DATABASE_DRIVER` | `sqlite` | Database backend. One of: sqlite, postgres. |
-| `DATABASE_URL` | — | PostgreSQL connection string. Required when DATABASE_DRIVER=postgres. |
-| `SQLITE_PATH` | `data/app.db` | SQLite database file. Used when DATABASE_DRIVER=sqlite. |
-| `DATABASE_AUTO_MIGRATE` | `true` | Apply pending migrations at startup. |
+| `DATABASE_URL` | — | Unused by the in-memory demo; kept as a placeholder. |
+| `SQLITE_PATH` | `:memory:` | In-memory placeholder; runtime repositories are in-memory. |
+| `DATABASE_AUTO_MIGRATE` | `false` | Disabled; the in-memory runtime runs no migrations. |
 | `DATABASE_MAX_OPEN_CONNS` | `20` | Maximum open connections (PostgreSQL). |
 | `DATABASE_MAX_IDLE_CONNS` | `5` | Maximum idle connections (PostgreSQL). |
 | `DATABASE_CONN_MAX_IDLE_TIME` | `5m0s` | Maximum time a connection may stay idle (PostgreSQL). |

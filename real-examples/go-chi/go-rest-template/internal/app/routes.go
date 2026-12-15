@@ -1,10 +1,9 @@
 package app
 
 import (
-	"context"
 	"net/http"
 	"net/http/pprof"
-	"time"
+	"strconv"
 
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
@@ -54,6 +53,10 @@ func (a *App) routes() http.Handler {
 
 	r.NotFound(middleware.NotFound)
 	r.MethodNotAllowed(middleware.MethodNotAllowed)
+
+	r.Get("/mock/sync", mockSyncHandler)
+	r.Get("/mock/async", mockAsyncHandler)
+	r.Get("/mock/items/{id}", mockItemHandler)
 
 	r.Get("/health/live", a.live)
 	r.Get("/health/ready", a.ready)
@@ -115,21 +118,88 @@ func (a *App) live(w http.ResponseWriter, _ *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// ready reports whether the service can take traffic: the database answers
-// and the process is not shutting down.
+// ready reports whether the service can take traffic. Repositories are
+// in-memory, so readiness only depends on the process not shutting down.
 func (a *App) ready(w http.ResponseWriter, r *http.Request) {
 	if a.draining.Load() {
 		httpx.WriteError(w, r, errs.New(errs.CodeUnavailable, "shutting down"))
 		return
 	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ready"})
+}
 
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-	defer cancel()
+type mockItem struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
 
-	if err := a.db.Ping(ctx); err != nil {
-		httpx.WriteError(w, r, errs.Wrap(errs.CodeUnavailable, "database not ready", err))
+type mockTask struct {
+	ID     int    `json:"id"`
+	Status string `json:"status"`
+}
+
+type mockSyncResponse struct {
+	Mock      string     `json:"mock"`
+	Mode      string     `json:"mode"`
+	Framework string     `json:"framework"`
+	Items     []mockItem `json:"items"`
+}
+
+type mockItemResponse struct {
+	Mock      string   `json:"mock"`
+	Mode      string   `json:"mode"`
+	Framework string   `json:"framework"`
+	Item      mockItem `json:"item"`
+}
+
+type mockAsyncResponse struct {
+	Mock      string   `json:"mock"`
+	Mode      string   `json:"mode"`
+	Framework string   `json:"framework"`
+	Task      mockTask `json:"task"`
+}
+
+func mockSyncHandler(w http.ResponseWriter, r *http.Request) {
+	items := []mockItem{
+		{ID: 1, Name: "mock-item-1"},
+		{ID: 2, Name: "mock-item-2"},
+		{ID: 3, Name: "mock-item-3"},
+	}
+	httpx.WriteJSON(w, http.StatusOK, mockSyncResponse{
+		Mock:      "ok",
+		Mode:      "sync",
+		Framework: "chi",
+		Items:     items,
+	})
+}
+
+func mockAsyncHandler(w http.ResponseWriter, r *http.Request) {
+	// goroutine + buffered channel: the task is computed asynchronously and
+	// the channel is request-local, so concurrent requests never share state.
+	done := make(chan mockTask, 1)
+	go func() {
+		done <- mockTask{ID: 1, Status: "done"}
+	}()
+	task := <-done
+
+	httpx.WriteJSON(w, http.StatusOK, mockAsyncResponse{
+		Mock:      "ok",
+		Mode:      "async",
+		Framework: "chi",
+		Task:      task,
+	})
+}
+
+func mockItemHandler(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil || id != 1 {
+		httpx.WriteError(w, r, errs.NotFound("mock item not found"))
 		return
 	}
-
-	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "ready"})
+	httpx.WriteJSON(w, http.StatusOK, mockItemResponse{
+		Mock:      "ok",
+		Mode:      "sync",
+		Framework: "chi",
+		Item:      mockItem{ID: 1, Name: "mock-item-1"},
+	})
 }

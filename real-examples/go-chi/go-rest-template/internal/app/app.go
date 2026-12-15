@@ -20,7 +20,6 @@ import (
 	"github.com/antoniopaya22/go-rest-template/v3/internal/auth"
 	"github.com/antoniopaya22/go-rest-template/v3/internal/config"
 	"github.com/antoniopaya22/go-rest-template/v3/internal/platform/contract"
-	"github.com/antoniopaya22/go-rest-template/v3/internal/platform/database"
 	"github.com/antoniopaya22/go-rest-template/v3/internal/platform/tracing" // init:otel
 	"github.com/antoniopaya22/go-rest-template/v3/internal/tasks"            // init:example
 	"github.com/antoniopaya22/go-rest-template/v3/internal/users"
@@ -30,8 +29,6 @@ import (
 type App struct {
 	cfg    config.Config
 	logger *slog.Logger
-	db     *database.DB
-
 	contract *contract.Contract
 	authn    *auth.Middleware
 	auth     *auth.Handler
@@ -47,8 +44,8 @@ type App struct {
 	cleanup  []func(context.Context) error
 }
 
-// New connects to the database, applies migrations when configured and builds
-// every component. The caller owns the returned App and must call Close.
+// New builds every component using in-memory repositories. The caller owns the
+// returned App and must call Close.
 func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (_ *App, err error) {
 	a := &App{cfg: cfg, logger: logger}
 	defer func() {
@@ -67,18 +64,6 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (_ *App, e
 	}
 	// init:otel:end
 
-	a.db, err = database.Open(ctx, cfg.Database)
-	if err != nil {
-		return nil, err
-	}
-	a.cleanup = append(a.cleanup, func(context.Context) error { return a.db.Close() })
-
-	if cfg.Database.AutoMigrate {
-		if err := a.db.Migrate(ctx); err != nil {
-			return nil, err
-		}
-	}
-
 	hasher, err := auth.NewHasher(cfg.Auth.BcryptCost)
 	if err != nil {
 		return nil, fmt.Errorf("create password hasher: %w", err)
@@ -89,11 +74,11 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (_ *App, e
 		return nil, fmt.Errorf("create token signer: %w", err)
 	}
 
-	userService := users.NewService(users.NewRepository(a.db), hasher)
+	userService := users.NewService(users.NewRepository(), hasher)
 	a.users = users.NewHandler(userService, cfg.Auth.RegistrationEnabled)
 	a.authn = auth.NewMiddleware(signer, userService)
-	a.auth = auth.NewHandler(auth.NewService(a.db, userService, signer, cfg.Auth.RefreshTokenTTL), signer)
-	a.tasks = tasks.NewHandler(tasks.NewService(tasks.NewRepository(a.db))) // init:example
+	a.auth = auth.NewHandler(auth.NewService(userService, signer, cfg.Auth.RefreshTokenTTL), signer)
+	a.tasks = tasks.NewHandler(tasks.NewService(tasks.NewRepository())) // init:example
 	// scaffold:wiring
 
 	if cfg.Bootstrap.AdminEnabled {

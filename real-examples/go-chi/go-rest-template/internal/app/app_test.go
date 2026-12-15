@@ -62,6 +62,9 @@ func TestRoutesMatchContract(t *testing.T) {
 		case "/docs", "/openapi.yaml", "/.well-known/jwks.json":
 			return nil // served by the platform, not part of the contract
 		}
+		if strings.HasPrefix(route, "/mock/") {
+			return nil // in-memory demo mock endpoints, not part of the contract
+		}
 		routes = append(routes, method+" "+strings.TrimSuffix(route, "/"))
 		return nil
 	})

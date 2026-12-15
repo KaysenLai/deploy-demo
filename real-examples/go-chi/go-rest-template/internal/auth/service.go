@@ -6,9 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"sync"
 	"time"
 
-	"github.com/antoniopaya22/go-rest-template/v3/internal/platform/database"
 	"github.com/antoniopaya22/go-rest-template/v3/internal/platform/errs"
 )
 
@@ -22,7 +22,7 @@ type TokenPair struct {
 
 // Service issues, rotates and revokes tokens.
 type Service struct {
-	db         *database.DB
+	mu         sync.Mutex
 	users      UserDirectory
 	signer     *Signer
 	tokens     *refreshStore
@@ -30,13 +30,12 @@ type Service struct {
 	now        func() time.Time
 }
 
-// NewService creates the authentication service.
-func NewService(db *database.DB, users UserDirectory, signer *Signer, refreshTTL time.Duration) *Service {
+// NewService creates the authentication service backed by in-memory tokens.
+func NewService(users UserDirectory, signer *Signer, refreshTTL time.Duration) *Service {
 	return &Service{
-		db:         db,
 		users:      users,
 		signer:     signer,
-		tokens:     &refreshStore{db: db},
+		tokens:     newRefreshStore(),
 		refreshTTL: refreshTTL,
 		now:        func() time.Time { return time.Now().UTC() },
 	}
@@ -48,6 +47,9 @@ func (s *Service) Login(ctx context.Context, username string, password string) (
 	if err != nil {
 		return TokenPair{}, err
 	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
 	now := s.now()
 	if err := s.tokens.deleteExpired(ctx, identity.UserID, now); err != nil {
@@ -61,55 +63,46 @@ func (s *Service) Login(ctx context.Context, username string, password string) (
 // once: presenting it a second time means it leaked, so the whole family is
 // revoked and the user has to log in again.
 func (s *Service) Refresh(ctx context.Context, refreshToken string) (TokenPair, error) {
-	var (
-		pair   TokenPair
-		reused bool
-	)
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
-	err := s.db.InTx(ctx, func(ctx context.Context) error {
-		now := s.now()
-
-		stored, err := s.tokens.findByHash(ctx, hashToken(refreshToken))
-		if err != nil {
-			if errs.Is(err, errs.CodeNotFound) {
-				return errs.Unauthorized("invalid refresh token")
-			}
-			return err
-		}
-
-		if stored.RevokedAt != nil {
-			reused = true
-			return s.tokens.revokeFamily(ctx, stored.FamilyID, now)
-		}
-
-		if !now.Before(stored.ExpiresAt) {
-			return errs.Unauthorized("refresh token expired")
-		}
-
-		identity, err := s.users.Identity(ctx, stored.UserID)
-		if err != nil {
-			return errs.Wrap(errs.CodeUnauthorized, "invalid refresh token", err)
-		}
-
-		if err := s.tokens.revoke(ctx, stored.ID, now); err != nil {
-			return err
-		}
-
-		pair, err = s.issue(ctx, identity, stored.FamilyID, now)
-		return err
-	})
+	now := s.now()
+	stored, err := s.tokens.findByHash(ctx, hashToken(refreshToken))
 	if err != nil {
+		if errs.Is(err, errs.CodeNotFound) {
+			return TokenPair{}, errs.Unauthorized("invalid refresh token")
+		}
 		return TokenPair{}, err
 	}
-	if reused {
+
+	if stored.RevokedAt != nil {
+		if err := s.tokens.revokeFamily(ctx, stored.FamilyID, now); err != nil {
+			return TokenPair{}, err
+		}
 		return TokenPair{}, errs.Unauthorized("refresh token already used")
 	}
-	return pair, nil
+
+	if !now.Before(stored.ExpiresAt) {
+		return TokenPair{}, errs.Unauthorized("refresh token expired")
+	}
+
+	identity, err := s.users.Identity(ctx, stored.UserID)
+	if err != nil {
+		return TokenPair{}, errs.Wrap(errs.CodeUnauthorized, "invalid refresh token", err)
+	}
+
+	if err := s.tokens.revoke(ctx, stored.ID, now); err != nil {
+		return TokenPair{}, err
+	}
+	return s.issue(ctx, identity, stored.FamilyID, now)
 }
 
 // Logout revokes the family of a refresh token. Unknown tokens are ignored so
 // the endpoint does not reveal whether a token exists.
 func (s *Service) Logout(ctx context.Context, refreshToken string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	stored, err := s.tokens.findByHash(ctx, hashToken(refreshToken))
 	if err != nil {
 		if errs.Is(err, errs.CodeNotFound) {

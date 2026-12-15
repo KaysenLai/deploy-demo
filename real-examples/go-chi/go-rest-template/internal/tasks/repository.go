@@ -2,113 +2,112 @@ package tasks
 
 import (
 	"context"
+	"sort"
+	"sync"
 	"time"
 
-	"github.com/antoniopaya22/go-rest-template/v3/internal/platform/database"
 	"github.com/antoniopaya22/go-rest-template/v3/internal/platform/errs"
 	"github.com/antoniopaya22/go-rest-template/v3/internal/platform/httpx"
 )
 
-const columns = `id, title, description, status, user_id, version, created_at, updated_at`
-
-// Repository stores tasks in the relational database.
+// Repository stores tasks in memory. It keeps the same API as the original
+// relational repository so the service and HTTP layers stay unchanged.
 type Repository struct {
-	db *database.DB
+	mu     sync.RWMutex
+	nextID int64
+	tasks  map[int64]Task
 }
 
-// NewRepository creates a task repository.
-func NewRepository(db *database.DB) *Repository {
-	return &Repository{db: db}
+// NewRepository creates an in-memory task repository.
+func NewRepository() *Repository {
+	return &Repository{
+		nextID: 1,
+		tasks:  make(map[int64]Task),
+	}
 }
 
 // List returns up to page.Limit+1 tasks after the page cursor, ordered by id.
-func (r *Repository) List(ctx context.Context, filter Filter, page httpx.PageRequest) ([]Task, error) {
-	query := `SELECT ` + columns + ` FROM tasks WHERE id > ?`
-	args := []any{page.After}
+func (r *Repository) List(_ context.Context, filter Filter, page httpx.PageRequest) ([]Task, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 
-	if filter.UserID != nil {
-		query += ` AND user_id = ?`
-		args = append(args, *filter.UserID)
+	ids := make([]int64, 0, len(r.tasks))
+	for id := range r.tasks {
+		ids = append(ids, id)
 	}
-	if filter.Status != "" {
-		query += ` AND status = ?`
-		args = append(args, string(filter.Status))
-	}
-
-	query += ` ORDER BY id LIMIT ?`
-	args = append(args, page.Limit+1)
-
-	rows, err := r.db.Query(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 
 	list := make([]Task, 0, page.Limit)
-	for rows.Next() {
-		task, err := scan(rows)
-		if err != nil {
-			return nil, err
+	for _, id := range ids {
+		task := r.tasks[id]
+		if task.ID <= page.After {
+			continue
+		}
+		if filter.UserID != nil && task.UserID != *filter.UserID {
+			continue
+		}
+		if filter.Status != "" && task.Status != filter.Status {
+			continue
 		}
 		list = append(list, task)
+		if len(list) == page.Limit+1 {
+			break
+		}
 	}
-	return list, rows.Err()
+	return list, nil
 }
 
 // GetByID returns a task by identifier.
-func (r *Repository) GetByID(ctx context.Context, id int64) (Task, error) {
-	task, err := scan(r.db.QueryRow(ctx, `SELECT `+columns+` FROM tasks WHERE id = ?`, id))
-	return task, r.db.Translate(err, "task")
-}
-
-// Create inserts a task and returns it with its generated fields.
-func (r *Repository) Create(ctx context.Context, task Task) (Task, error) {
-	now := timestamp()
-	created, err := scan(r.db.QueryRow(ctx,
-		`INSERT INTO tasks (title, description, status, user_id, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?)
-		 RETURNING `+columns,
-		task.Title, task.Description, string(task.Status), task.UserID, now, now))
-	return created, r.db.Translate(err, "task")
-}
-
-// Update stores a modified task. The write only succeeds when the row still
-// has the version that was read, so concurrent updates cannot overwrite each other.
-func (r *Repository) Update(ctx context.Context, task Task) (Task, error) {
-	updated, err := scan(r.db.QueryRow(ctx,
-		`UPDATE tasks
-		 SET title = ?, description = ?, status = ?, version = version + 1, updated_at = ?
-		 WHERE id = ? AND version = ?
-		 RETURNING `+columns,
-		task.Title, task.Description, string(task.Status), timestamp(), task.ID, task.Version))
-	if err = r.db.Translate(err, "task"); errs.Is(err, errs.CodeNotFound) {
-		return Task{}, errs.Wrap(errs.CodeConflict, "task was modified by another request", err)
+func (r *Repository) GetByID(_ context.Context, id int64) (Task, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	task, ok := r.tasks[id]
+	if !ok {
+		return Task{}, errs.NotFound("task not found")
 	}
-	return updated, err
+	return task, nil
+}
+
+// Create stores a task and returns it with its generated fields.
+func (r *Repository) Create(_ context.Context, task Task) (Task, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := timestamp()
+	task.ID = r.nextID
+	r.nextID++
+	task.Version = 1
+	task.CreatedAt = now
+	task.UpdatedAt = now
+	r.tasks[task.ID] = task
+	return task, nil
+}
+
+// Update stores a modified task when its version still matches.
+func (r *Repository) Update(_ context.Context, task Task) (Task, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	stored, ok := r.tasks[task.ID]
+	if !ok || stored.Version != task.Version {
+		return Task{}, errs.Wrap(errs.CodeConflict, "task was modified by another request", errs.NotFound("task not found"))
+	}
+	task.CreatedAt = stored.CreatedAt
+	task.UpdatedAt = timestamp()
+	task.Version = stored.Version + 1
+	r.tasks[task.ID] = task
+	return task, nil
 }
 
 // Delete removes a task.
-func (r *Repository) Delete(ctx context.Context, id int64) error {
-	affected, err := r.db.Exec(ctx, `DELETE FROM tasks WHERE id = ?`, id)
-	if err != nil {
-		return err
-	}
-	if affected == 0 {
+func (r *Repository) Delete(_ context.Context, id int64) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.tasks[id]; !ok {
 		return errs.NotFound("task not found")
 	}
+	delete(r.tasks, id)
 	return nil
 }
 
-func scan(row interface{ Scan(dest ...any) error }) (Task, error) {
-	var task Task
-	err := row.Scan(&task.ID, &task.Title, &task.Description, &task.Status, &task.UserID,
-		&task.Version, &task.CreatedAt, &task.UpdatedAt)
-	// Drivers return times in different locations; the API always speaks UTC.
-	task.CreatedAt, task.UpdatedAt = task.CreatedAt.UTC(), task.UpdatedAt.UTC()
-	return task, err
-}
-
-// timestamp returns the current time at the precision the database keeps.
 func timestamp() time.Time {
 	return time.Now().UTC().Truncate(time.Microsecond)
 }

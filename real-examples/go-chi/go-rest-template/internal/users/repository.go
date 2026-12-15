@@ -2,120 +2,130 @@ package users
 
 import (
 	"context"
+	"sort"
 	"strings"
+	"sync"
 	"time"
 
-	"github.com/antoniopaya22/go-rest-template/v3/internal/platform/database"
 	"github.com/antoniopaya22/go-rest-template/v3/internal/platform/errs"
 	"github.com/antoniopaya22/go-rest-template/v3/internal/platform/httpx"
 )
 
-const columns = `id, username, first_name, last_name, password_hash, role, version, created_at, updated_at`
-
-// Repository stores users in the relational database.
+// Repository stores users in memory. It keeps the same API as the original
+// relational repository so the service and HTTP layers stay unchanged.
 type Repository struct {
-	db *database.DB
+	mu     sync.RWMutex
+	nextID int64
+	users  map[int64]User
 }
 
-// NewRepository creates a user repository.
-func NewRepository(db *database.DB) *Repository {
-	return &Repository{db: db}
+// NewRepository creates an in-memory user repository.
+func NewRepository() *Repository {
+	return &Repository{
+		nextID: 1,
+		users:  make(map[int64]User),
+	}
 }
 
 // List returns up to page.Limit+1 users after the page cursor, ordered by id.
-func (r *Repository) List(ctx context.Context, filter Filter, page httpx.PageRequest) ([]User, error) {
-	query := `SELECT ` + columns + ` FROM users WHERE id > ?`
-	args := []any{page.After}
+func (r *Repository) List(_ context.Context, filter Filter, page httpx.PageRequest) ([]User, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 
-	if filter.Username != "" {
-		query += ` AND LOWER(username) LIKE ?`
-		args = append(args, "%"+strings.ToLower(filter.Username)+"%")
+	ids := make([]int64, 0, len(r.users))
+	for id := range r.users {
+		ids = append(ids, id)
 	}
-	if filter.Role != "" {
-		query += ` AND role = ?`
-		args = append(args, string(filter.Role))
-	}
-
-	query += ` ORDER BY id LIMIT ?`
-	args = append(args, page.Limit+1)
-
-	rows, err := r.db.Query(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 
 	list := make([]User, 0, page.Limit)
-	for rows.Next() {
-		user, err := scan(rows)
-		if err != nil {
-			return nil, err
+	for _, id := range ids {
+		user := r.users[id]
+		if user.ID <= page.After {
+			continue
+		}
+		if filter.Username != "" && !strings.Contains(strings.ToLower(user.Username), strings.ToLower(filter.Username)) {
+			continue
+		}
+		if filter.Role != "" && user.Role != filter.Role {
+			continue
 		}
 		list = append(list, user)
+		if len(list) == page.Limit+1 {
+			break
+		}
 	}
-	return list, rows.Err()
+	return list, nil
 }
 
 // GetByID returns a user by identifier.
-func (r *Repository) GetByID(ctx context.Context, id int64) (User, error) {
-	user, err := scan(r.db.QueryRow(ctx, `SELECT `+columns+` FROM users WHERE id = ?`, id))
-	return user, r.db.Translate(err, "user")
+func (r *Repository) GetByID(_ context.Context, id int64) (User, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	user, ok := r.users[id]
+	if !ok {
+		return User{}, errs.NotFound("user not found")
+	}
+	return user, nil
 }
 
 // GetByUsername returns a user by username.
-func (r *Repository) GetByUsername(ctx context.Context, username string) (User, error) {
-	user, err := scan(r.db.QueryRow(ctx, `SELECT `+columns+` FROM users WHERE username = ?`, username))
-	return user, r.db.Translate(err, "user")
-}
-
-// Create inserts a user and returns it with its generated fields.
-func (r *Repository) Create(ctx context.Context, user User) (User, error) {
-	now := timestamp()
-	created, err := scan(r.db.QueryRow(ctx,
-		`INSERT INTO users (username, first_name, last_name, password_hash, role, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)
-		 RETURNING `+columns,
-		user.Username, user.FirstName, user.LastName, user.PasswordHash, string(user.Role), now, now))
-	return created, r.db.Translate(err, "user")
-}
-
-// Update stores a modified user. The write only succeeds when the row still
-// has the version that was read, so concurrent updates cannot overwrite each other.
-func (r *Repository) Update(ctx context.Context, user User) (User, error) {
-	updated, err := scan(r.db.QueryRow(ctx,
-		`UPDATE users
-		 SET first_name = ?, last_name = ?, password_hash = ?, role = ?, version = version + 1, updated_at = ?
-		 WHERE id = ? AND version = ?
-		 RETURNING `+columns,
-		user.FirstName, user.LastName, user.PasswordHash, string(user.Role), timestamp(), user.ID, user.Version))
-	if err = r.db.Translate(err, "user"); errs.Is(err, errs.CodeNotFound) {
-		return User{}, errs.Wrap(errs.CodeConflict, "user was modified by another request", err)
+func (r *Repository) GetByUsername(_ context.Context, username string) (User, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, user := range r.users {
+		if user.Username == username {
+			return user, nil
+		}
 	}
-	return updated, err
+	return User{}, errs.NotFound("user not found")
+}
+
+// Create stores a user and returns it with its generated fields.
+func (r *Repository) Create(_ context.Context, user User) (User, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, existing := range r.users {
+		if existing.Username == user.Username {
+			return User{}, errs.Conflict("username already exists")
+		}
+	}
+	now := timestamp()
+	user.ID = r.nextID
+	r.nextID++
+	user.Version = 1
+	user.CreatedAt = now
+	user.UpdatedAt = now
+	r.users[user.ID] = user
+	return user, nil
+}
+
+// Update stores a modified user when its version still matches.
+func (r *Repository) Update(_ context.Context, user User) (User, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	stored, ok := r.users[user.ID]
+	if !ok || stored.Version != user.Version {
+		return User{}, errs.Wrap(errs.CodeConflict, "user was modified by another request", errs.NotFound("user not found"))
+	}
+	user.CreatedAt = stored.CreatedAt
+	user.UpdatedAt = timestamp()
+	user.Version = stored.Version + 1
+	r.users[user.ID] = user
+	return user, nil
 }
 
 // Delete removes a user.
-func (r *Repository) Delete(ctx context.Context, id int64) error {
-	affected, err := r.db.Exec(ctx, `DELETE FROM users WHERE id = ?`, id)
-	if err != nil {
-		return err
-	}
-	if affected == 0 {
+func (r *Repository) Delete(_ context.Context, id int64) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.users[id]; !ok {
 		return errs.NotFound("user not found")
 	}
+	delete(r.users, id)
 	return nil
 }
 
-func scan(row interface{ Scan(dest ...any) error }) (User, error) {
-	var user User
-	err := row.Scan(&user.ID, &user.Username, &user.FirstName, &user.LastName, &user.PasswordHash,
-		&user.Role, &user.Version, &user.CreatedAt, &user.UpdatedAt)
-	// Drivers return times in different locations; the API always speaks UTC.
-	user.CreatedAt, user.UpdatedAt = user.CreatedAt.UTC(), user.UpdatedAt.UTC()
-	return user, err
-}
-
-// timestamp returns the current time at the precision the database keeps.
 func timestamp() time.Time {
 	return time.Now().UTC().Truncate(time.Microsecond)
 }
