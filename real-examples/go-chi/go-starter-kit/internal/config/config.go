@@ -1,10 +1,9 @@
 package config
 
 import (
-	"errors"
-	"fmt"
 	"io/ioutil"
 	"os"
+	"strings"
 
 	"github.com/qreasio/go-starter-kit/pkg/log"
 	"gopkg.in/yaml.v2"
@@ -16,7 +15,8 @@ type Config struct {
 	DB     *Database `yaml:"database,omitempty"`
 }
 
-// Database holds data for database configuration
+// Database holds data for database configuration. It is unused at runtime:
+// all repositories in this demo are backed by memory.
 type Database struct {
 	Dsn string `yaml:"dsn,omitempty"`
 }
@@ -26,13 +26,23 @@ type Server struct {
 	Port string `yaml:"port,omitempty"`
 }
 
-// Load returns config from yaml and environment variables.
+func normalizePort(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return ":8080"
+	}
+	if !strings.Contains(value, ":") {
+		return ":" + value
+	}
+	return value
+}
+
+// Load returns config from yaml and environment variables. No database
+// connection settings are required.
 func Load(file string, logger log.Logger) (*Config, error) {
 	logger.Infof("loading config file : %s \n", file)
 
-	// default config
 	c := Config{}
-	// load from YAML config file
 	if rawcfg, err := ioutil.ReadFile(file); err == nil {
 		if err := yaml.Unmarshal(rawcfg, &c); err != nil {
 			logger.Errorf("error on json marshall of config file : %s \n", file)
@@ -43,27 +53,17 @@ func Load(file string, logger log.Logger) (*Config, error) {
 		return nil, err
 	}
 
-	// load from env variables and override the value from yaml, if any
-	if os.Getenv("APP_DSN") != "" {
-		c.DB.Dsn = os.Getenv("APP_DSN")
-	}
-	if os.Getenv("APP_PORT") != "" {
-		c.Server.Port = os.Getenv("APP_PORT")
+	if c.Server == nil {
+		c.Server = &Server{}
 	}
 
-	// construct dsn from separate db env vars if it is still empty
-	if c.DB.Dsn == "" {
-		c.DB.Dsn = fmt.Sprintf("%s:%s@(%s:3306)/%s?parseTime=true&multiStatements=true",
-			os.Getenv("DB_USER"),
-			os.Getenv("DB_PASSWORD"),
-			os.Getenv("DB_HOST"),
-			os.Getenv("DB_NAME"))
+	// PORT is a generic alias; APP_PORT takes precedence when both are set.
+	if port := os.Getenv("APP_PORT"); port != "" {
+		c.Server.Port = port
+	} else if port := os.Getenv("PORT"); port != "" {
+		c.Server.Port = port
 	}
-
-	// if dsn still empty, throw error
-	if c.DB.Dsn == "" {
-		return nil, errors.New("database configuration is missing")
-	}
+	c.Server.Port = normalizePort(c.Server.Port)
 
 	return &c, nil
 }

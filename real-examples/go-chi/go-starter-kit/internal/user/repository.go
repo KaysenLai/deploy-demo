@@ -2,17 +2,19 @@ package user
 
 import (
 	"context"
-
-	"github.com/qreasio/go-starter-kit/pkg/log"
-	"github.com/qreasio/go-starter-kit/pkg/model"
+	"strings"
+	"sync"
+	"time"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/qreasio/go-starter-kit/pkg/log"
+	"github.com/qreasio/go-starter-kit/pkg/model"
 )
 
 var (
-	// ListUsersSQL is SQL Clause to select public users data
+	// ListUsersSQL is kept for source compatibility with existing tests.
 	ListUsersSQL = "SELECT id, username, first_name, last_name, email, date_joined, last_login, is_active, is_staff, is_superuser FROM users limit ?,?"
-	// GetUserByUsernameSQL is SQL Clause to get user data by username
+	// GetUserByUsernameSQL is kept for source compatibility with existing tests.
 	GetUserByUsernameSQL = "SELECT id, username, first_name, last_name, email, date_joined, last_login, is_active, is_staff, is_superuser FROM users where username = ?"
 )
 
@@ -24,36 +26,109 @@ type Repository interface {
 	GetByUsername(ctx context.Context, username string) (*model.User, error)
 }
 
-// repository persists user in database
+// repository serves mock users from memory and never touches the database.
 type repository struct {
-	db     *sqlx.DB
+	mu     sync.RWMutex
+	users  []model.User
 	logger log.Logger
 }
 
-// NewRepository creates a new user repository
-func NewRepository(db *sqlx.DB, log log.Logger) Repository {
-	return repository{db: db, logger: log}
+// NewRepository creates a new in-memory user repository. The db argument is
+// accepted only to preserve the existing constructor signature.
+func NewRepository(_ *sqlx.DB, log log.Logger) Repository {
+	now := time.Now().UTC()
+	return &repository{
+		logger: log,
+		users: []model.User{
+			{
+				ID:        "1",
+				Username:  "admin",
+				Firstname: "Mock",
+				Lastname:  "Admin",
+				Email:     "admin@example.com",
+				DateJoined: now,
+				LastLogin:  now,
+				IsActive:   true,
+				IsStaff:    true,
+				IsSuperuser: true,
+			},
+			{
+				ID:         "2",
+				Username:   "alice",
+				Firstname:  "Alice",
+				Lastname:   "Mock",
+				Email:      "alice@example.com",
+				DateJoined: now,
+				LastLogin:  now,
+				IsActive:   true,
+			},
+			{
+				ID:         "3",
+				Username:   "bob",
+				Firstname:  "Bob",
+				Lastname:   "Mock",
+				Email:      "bob@example.com",
+				DateJoined: now,
+				LastLogin:  now,
+				IsActive:   true,
+			},
+		},
+	}
 }
 
-// List return slice of users base on request parameters
-func (r repository) List(ctx context.Context, list *ListUsersRequest) ([]model.User, error) {
-	users := make([]model.User, 0)
-	offset := (list.Page - 1) * list.Limit
-	err := r.db.Select(&users, ListUsersSQL, offset, list.Limit)
-	if err != nil {
-		r.logger.Errorf("Failed to get list of users %s", err)
-		return nil, err
+// List returns a page of users from the in-memory store.
+func (r *repository) List(_ context.Context, list *ListUsersRequest) ([]model.User, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
+	filtered := make([]model.User, 0, len(r.users))
+	search := strings.ToLower(strings.TrimSpace(list.Search))
+	for _, u := range r.users {
+		if search != "" &&
+			!strings.Contains(strings.ToLower(u.Username), search) &&
+			!strings.Contains(strings.ToLower(u.Firstname), search) &&
+			!strings.Contains(strings.ToLower(u.Lastname), search) &&
+			!strings.Contains(strings.ToLower(u.Email), search) {
+			continue
+		}
+		filtered = append(filtered, u)
 	}
-	return users, nil
+
+	page, limit := list.Page, list.Limit
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 {
+		limit = len(filtered)
+	}
+	offset := (page - 1) * limit
+	if offset >= len(filtered) {
+		return []model.User{}, nil
+	}
+	end := offset + limit
+	if end > len(filtered) {
+		end = len(filtered)
+	}
+	result := make([]model.User, end-offset)
+	copy(result, filtered[offset:end])
+	return result, nil
 }
 
-// GetByUsername user from username
-func (r repository) GetByUsername(ctx context.Context, username string) (*model.User, error) {
-	user := model.User{}
-	err := r.db.Get(&user, GetUserByUsernameSQL, username)
-	if err != nil {
-		r.logger.Errorf("Failed to get user by username :%s, because of %s", username, err)
-		return nil, err
+// GetByUsername returns a matching mock user, or a synthetic user for any
+// other username so existing demo callers continue to work.
+func (r *repository) GetByUsername(_ context.Context, username string) (*model.User, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, u := range r.users {
+		if u.Username == username {
+			copied := u
+			return &copied, nil
+		}
 	}
-	return &user, nil
+	return &model.User{
+		Username:  username,
+		Firstname: username,
+		Email:     username + "@example.com",
+		IsActive:  true,
+	}, nil
 }
