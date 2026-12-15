@@ -47,3 +47,14 @@ curl https://<your-esa-domain>/esa-static.txt
 ```
 
 同样应返回一行 `gofiber-boilerplate static ok`。
+
+
+## Mock 接口与去依赖说明
+
+- 移除的依赖：数据库连接已替换为进程内内存存储（`database/database.go` 使用切片 + `sync.Mutex` 模拟用户存储），不连接 PostgreSQL/MySQL/Redis/Kafka/SMTP/OAuth 等任何外部服务；无需 `DATABASE_URL`、`DB_*`、`REDIS_*` 等连接类环境变量。
+- Mock 接口（Fiber v3 路由，注册在静态通配 `/*` 之前，公开无需鉴权）：
+  - `GET /mock/sync` → `{"mock":"ok","mode":"sync","framework":"fiber","items":[...3 条]}`（同步返回）
+  - `GET /mock/async` → `{"mock":"ok","mode":"async","framework":"fiber","task":{"id":1,"status":"done"}}`（goroutine 计算后通过 channel 回传结果）
+  - `GET /mock/items/:id` → `{"mock":"ok","mode":"sync","framework":"fiber","item":{"id":1,"name":"mock-item-1"}}`（Fiber 路由参数）
+- 新增/修改文件：`handlers/mock.go`（新增 mock 处理器）、`app.go`（注册 mock 路由并支持 `PORT` 环境变量，默认 `:3000` 绑定 0.0.0.0）、`database/database.go`（启动日志改为内存 mock 提示）。
+- 验证方式：`go build -o /tmp/gofiber-boilerplate .` 后执行 `PORT=8325 ./... ` 启动，再 `curl -i http://127.0.0.1:8325/mock/sync`、`/mock/async`、`/mock/items/1`；原有 `/api/v1/users`、`/esa-static.txt`、`/stream?chunks=5&delay_ms=250`、`/` 与 `/no-such` 404 行为保持不变。

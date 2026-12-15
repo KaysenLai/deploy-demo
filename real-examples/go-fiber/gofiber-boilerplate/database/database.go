@@ -14,7 +14,7 @@ var (
 // Connect with database
 func Connect() {
 	db = make([]*models.User, 0)
-	fmt.Println("Connected with Database")
+	fmt.Println("In-memory mock store initialized (no external database)")
 }
 
 func Insert(user *models.User) {
