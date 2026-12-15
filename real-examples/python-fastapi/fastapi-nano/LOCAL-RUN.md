@@ -153,3 +153,12 @@ CDN 资产说明：`public/static/esa-static.txt` 会随 `assets.directory="publ
 - 未运行上游测试 `svc/tests/`（run-local 不装 dev 依赖组 pytest/pytest-cov/ruff/mypy）。
 - 未验证 `bin/update_deps.sh`、`bin/generate_dockerfile.sh`、`docker-compose.yml`、`dockerfiles/`、`Caddyfile`（涉及 Docker/生产构建，按规则不启动）。
 - `.env.example` 中 `API_SECRET_KEY` 是上游示例值（来自 FastAPI 文档示例），`run-local.sh` 默认改用另一串明显的本地占位值，均不可用于真实部署。
+
+## Mock 接口与去依赖说明
+
+- 去依赖项：本项目原本仅使用进程内存假用户（`svc/core/auth.py` 的 `get_fake_users_db` + argon2）与 JWT，无数据库、Redis/Memcached、消息队列、SMTP、外部对象存储/OAuth/OTel 等连接配置；`.env.example` 仅保留 API 认证配置（`API_USERNAME`/`API_PASSWORD`/`API_SECRET_KEY`/`API_ALGORITHM`/`API_ACCESS_TOKEN_EXPIRE_MINUTES`），无需任何数据库或外部服务连接串。`run-local.sh` 已为纯内存零外部依赖启动（仅监听 `PORT`，默认 8115 / `0.0.0.0`，并导出占位 API 配置）。
+- Mock 接口（公开、无需认证；实现于 `svc/routes/mock.py`，由 `svc/main.py` 注册到根路由；使用 FastAPI 原生 `APIRouter` + Pydantic `response_model`）：
+  - `GET /mock/sync`：同步 `def` 路由（在线程池执行），返回 `application/json`，包含 `mock=ok`、`mode=sync`、`framework=fastapi` 与 3 条 `items`（`mock-item-1`~`mock-item-3`）。
+  - `GET /mock/async`：原生 `async def` 路由（含 `await asyncio.sleep(0)`），返回 `mode=async`、`task={"id":1,"status":"done"}`。
+  - `GET /mock/items/{item_id}`：同步 `def` 路由（路径参数），`/mock/items/1` 返回 `item={"id":1,"name":"mock-item-1"}`；不存在的 ID（如 `/mock/items/9`）返回 404。
+- 本地验证：语法检查 `python -m py_compile svc/routes/mock.py svc/main.py`；启动 `PORT=8115 ./run-local.sh` 后 `curl` 三个 mock 接口及既有 `/`、`/static/esa-static.txt`、`/stream?chunks=5&delay_ms=250`、`/docs`、`/api_a/5`（401）、`/nope`（404），确认既有行为与 SSE 时序不变。
