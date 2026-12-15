@@ -1,0 +1,7 @@
+{
+  "framework": "flask",
+  "regionFunction": {
+    "entrypoint": "project:app",
+    "runtime": "python3.11"
+  }
+}
