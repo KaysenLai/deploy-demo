@@ -180,3 +180,12 @@ Forbidden (CSRF cookie not set.): /catalog/
 - 邮件走 console backend，仅输出到终端；未配置 SMTP。
 - `DEBUG` 默认开启、`SECRET_KEY` 为占位值，仅用于本地演示；生产应通过 `DJANGO_DEBUG=False`、`DJANGO_SECRET_KEY`、`DATABASE_URL`（如 PostgreSQL）、`gunicorn` 启动（上游 `Procfile` 已给出 `migrate && collectstatic && gunicorn`）。
 - 种子数据通过 `run-local.sh` 内联 `manage.py shell -c` 幂等写入（`Book.objects.exists()` 时跳过）；ESA 构建期则由 `seed_demo.py` 幂等写入，均不属于上游原有源码。
+
+## Mock 接口与去依赖说明
+
+- 移除的 DB/外部依赖：`DATABASES` 改为 `django.db.backends.dummy`（不连接 SQLite/PostgreSQL）；移除 `dj_database_url`/`DATABASE_URL` 配置；`SESSION_ENGINE` 改为签名 Cookie，`MESSAGE_STORAGE` 改为 Cookie 存储，登录/管理页面不再访问数据库；邮件仍走 console backend，无 SMTP。已删除 `seed_demo.py`，项目与 ESA overlay 的 `esa.jsonc` buildCommand 仅保留 `collectstatic`，不再执行 `migrate`/`seed`，overlay 的 `locallibrary/esa_settings.py` 仅保留 `ALLOWED_HOSTS=["*"]`，不再复制 `db.sqlite3` 或配置 SQLite。catalog 列表/详情页（`/catalog/`、`/catalog/books/`、作者/类型/语言/副本等只读页）使用 `catalog/mock_data.py` 内存数据渲染；SSE `/stream` 与静态文件行为保持不变。
+- 新增公开 GET mock 接口（`locallibrary/mock_views.py`，路由注册在 `locallibrary/urls.py`，无需登录、不查数据库）：
+  - `GET /mock/sync`：同步函数视图 `def mock_sync(request)` + `JsonResponse`，返回 `{"mock":"ok","mode":"sync","framework":"django","items":[...]}`。
+  - `GET /mock/async`：Django 原生异步视图 `async def mock_async(request)`（`await asyncio.sleep(0)`）+ `JsonResponse`，返回 `{"mock":"ok","mode":"async","framework":"django","task":{"id":1,"status":"done"}}`。
+  - `GET /mock/items/1`：路径参数路由 `/mock/items/<int:pk>`，同步函数视图 `def mock_item(request, pk)`，返回 `{"mock":"ok","mode":"sync","framework":"django","item":{"id":1,"name":"mock-item-1"}}`；未知 id（如 `/mock/items/9`）返回 404 JSON。
+- 验证方式：本地 `./run-local.sh`（无数据库/Redis 等环境变量，仅可选 `PORT`）或 `python manage.py runserver 0.0.0.0:8350`（先 `python manage.py collectstatic --noinput`）后 `curl /mock/sync`、`/mock/async`、`/mock/items/1`、`/catalog/`、`/catalog/books/`、`/accounts/login/`、`/static/css/styles.css`、`/stream?chunks=2&delay_ms=10`；运行时仅需 `DJANGO_SECRET_KEY`（可选占位值）与端口，不需要任何 DB/Redis 连接串。

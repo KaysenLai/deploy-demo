@@ -1,7 +1,7 @@
 {
   "framework": "django",
   "assets": { "directory": "public" },
-  "buildCommand": "python manage.py migrate --noinput && python manage.py collectstatic --noinput --verbosity 0 && python seed_demo.py",
+  "buildCommand": "python manage.py collectstatic --noinput --verbosity 0",
   "regionFunction": {
     "runtime": "python3.13"
   }

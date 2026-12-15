@@ -1,18 +1,33 @@
+"""Read-only views backed by in-memory mock data instead of a database."""
+
 from django.shortcuts import render
 
 # Create your views here.
 
 from .models import Book, Author, BookInstance, Genre, Language
+from .mock_data import (
+    AUTHORS,
+    BOOKINSTANCES,
+    BOOKS,
+    GENRES,
+    LANGUAGES,
+    find_by_id,
+)
+
+from django.views import generic
+
 
 def index(request):
     """View function for home page of site."""
-    # Generate counts of some of the main objects
-    num_books = Book.objects.all().count()
-    num_instances = BookInstance.objects.all().count()
+    # Generate counts from in-memory mock data (no database queries).
+    num_books = len(BOOKS)
+    num_instances = len(BOOKINSTANCES)
     # Available copies of books
-    num_instances_available = BookInstance.objects.filter(
-        status__exact=BookInstance.LoanStatus.AVAILABLE).count()
-    num_authors = Author.objects.count()  # The 'all()' is implied by default.
+    num_instances_available = len([
+        instance for instance in BOOKINSTANCES
+        if instance.status == BookInstance.LoanStatus.AVAILABLE
+    ])
+    num_authors = len(AUTHORS)
 
     # Number of visits to this view, as counted in the session variable.
     num_visits = request.session.get('num_visits', 0)
@@ -30,54 +45,120 @@ def index(request):
     # Render the HTML template index.html with the data in the context variable.
     return render(request, 'index.html', context=context)
 
-from django.views import generic
-
 
 class BookListView(generic.ListView):
     """Generic class-based view for a list of books."""
-    model = Book
+    template_name = 'catalog/book_list.html'
+    context_object_name = 'book_list'
     paginate_by = 10
+
+    def get_queryset(self):
+        return BOOKS
+
 
 class BookDetailView(generic.DetailView):
     """Generic class-based detail view for a book."""
-    model = Book
+    template_name = 'catalog/book_detail.html'
+    context_object_name = 'book'
+
+    def get_object(self, queryset=None):
+        book = find_by_id(BOOKS, self.kwargs.get('pk'))
+        if book is None:
+            from django.http import Http404
+            raise Http404('Book not found')
+        return book
+
 
 class AuthorListView(generic.ListView):
     """Generic class-based list view for a list of authors."""
-    model = Author
+    template_name = 'catalog/author_list.html'
+    context_object_name = 'author_list'
     paginate_by = 10
+
+    def get_queryset(self):
+        return AUTHORS
+
 
 class AuthorDetailView(generic.DetailView):
     """Generic class-based detail view for an author."""
-    model = Author
+    template_name = 'catalog/author_detail.html'
+    context_object_name = 'author'
+
+    def get_object(self, queryset=None):
+        author = find_by_id(AUTHORS, self.kwargs.get('pk'))
+        if author is None:
+            from django.http import Http404
+            raise Http404('Author not found')
+        return author
 
 
 class GenreDetailView(generic.DetailView):
     """Generic class-based detail view for a genre."""
-    model = Genre
+    template_name = 'catalog/genre_detail.html'
+    context_object_name = 'genre'
+
+    def get_object(self, queryset=None):
+        genre = find_by_id(GENRES, self.kwargs.get('pk'))
+        if genre is None:
+            from django.http import Http404
+            raise Http404('Genre not found')
+        return genre
+
 
 class GenreListView(generic.ListView):
-    """Generic class-based list view for a list of genres."""
-    model = Genre
+    """Generic class-based view for a list of genres."""
+    template_name = 'catalog/genre_list.html'
+    context_object_name = 'genre_list'
     paginate_by = 10
+
+    def get_queryset(self):
+        return GENRES
+
 
 class LanguageDetailView(generic.DetailView):
-    """Generic class-based detail view for a genre."""
-    model = Language
+    """Generic class-based detail view for a language."""
+    template_name = 'catalog/language_detail.html'
+    context_object_name = 'language'
+
+    def get_object(self, queryset=None):
+        language = find_by_id(LANGUAGES, self.kwargs.get('pk'))
+        if language is None:
+            from django.http import Http404
+            raise Http404('Language not found')
+        return language
+
 
 class LanguageListView(generic.ListView):
-    """Generic class-based list view for a list of genres."""
-    model = Language
+    """Generic class-based view for a list of languages."""
+    template_name = 'catalog/language_list.html'
+    context_object_name = 'language_list'
     paginate_by = 10
+
+    def get_queryset(self):
+        return LANGUAGES
+
 
 class BookInstanceListView(generic.ListView):
-    """Generic class-based view for a list of books."""
-    model = BookInstance
+    """Generic class-based view for a list of book copies."""
+    template_name = 'catalog/bookinstance_list.html'
+    context_object_name = 'bookinstance_list'
     paginate_by = 10
 
+    def get_queryset(self):
+        return BOOKINSTANCES
+
+
 class BookInstanceDetailView(generic.DetailView):
-    """Generic class-based detail view for a book."""
-    model = BookInstance
+    """Generic class-based detail view for a book copy."""
+    template_name = 'catalog/bookinstance_detail.html'
+    context_object_name = 'bookinstance'
+
+    def get_object(self, queryset=None):
+        instance = find_by_id(BOOKINSTANCES, self.kwargs.get('pk'))
+        if instance is None:
+            from django.http import Http404
+            raise Http404('BookInstance not found')
+        return instance
 
 from django.contrib.auth.mixins import LoginRequiredMixin
 

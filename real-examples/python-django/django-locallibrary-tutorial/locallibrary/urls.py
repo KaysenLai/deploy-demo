@@ -26,6 +26,19 @@ urlpatterns = [
 ]
 
 
+# Public mock endpoints (no login, no database), sync + async Django views
+from locallibrary import mock_views
+
+urlpatterns += [
+    path('mock/sync', mock_views.mock_sync, name='mock-sync'),
+    path('mock/sync/', mock_views.mock_sync),
+    path('mock/async', mock_views.mock_async, name='mock-async'),
+    path('mock/async/', mock_views.mock_async),
+    path('mock/items/<int:pk>', mock_views.mock_item, name='mock-item'),
+    path('mock/items/<int:pk>/', mock_views.mock_item),
+]
+
+
 urlpatterns += [
     path('catalog/', include('catalog.urls')),
 ]
