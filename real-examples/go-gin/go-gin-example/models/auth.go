@@ -1,24 +1,31 @@
 package models
 
-import "github.com/jinzhu/gorm"
-
 type Auth struct {
-	ID       int    `gorm:"primary_key" json:"id"`
+	ID       int    `json:"id"`
 	Username string `json:"username"`
 	Password string `json:"password"`
 }
 
+var auths = []Auth{}
+
+func seedAuthLocked() {
+	if len(auths) > 0 {
+		return
+	}
+	auths = []Auth{
+		{ID: 1, Username: "test", Password: "test123"},
+	}
+}
+
 // CheckAuth checks if authentication information exists
 func CheckAuth(username, password string) (bool, error) {
-	var auth Auth
-	err := db.Select("id").Where(Auth{Username: username, Password: password}).First(&auth).Error
-	if err != nil && err != gorm.ErrRecordNotFound {
-		return false, err
-	}
+	storeMu.RLock()
+	defer storeMu.RUnlock()
 
-	if auth.ID > 0 {
-		return true, nil
+	for _, auth := range auths {
+		if auth.Username == username && auth.Password == password {
+			return true, nil
+		}
 	}
-
 	return false, nil
 }

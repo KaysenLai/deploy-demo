@@ -289,3 +289,83 @@ func MockLogin(c *gin.Context) {
 		"username": req.Username,
 	})
 }
+
+type mockItem struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+type mockTask struct {
+	ID     int    `json:"id"`
+	Status string `json:"status"`
+}
+
+var mockItems = []mockItem{
+	{ID: 1, Name: "mock-item-1"},
+	{ID: 2, Name: "mock-item-2"},
+	{ID: 3, Name: "mock-item-3"},
+}
+
+// MockSync is a public GET /mock/sync endpoint.
+func MockSync(c *gin.Context) {
+	mockMu.RLock()
+	items := make([]mockItem, len(mockItems))
+	copy(items, mockItems)
+	mockMu.RUnlock()
+
+	c.JSON(http.StatusOK, gin.H{
+		"mock":      "ok",
+		"mode":      "sync",
+		"framework": "gin",
+		"items":     items,
+	})
+}
+
+// MockAsync is a public GET /mock/async endpoint. It computes the mock task
+// in a goroutine and returns the result over a channel.
+func MockAsync(c *gin.Context) {
+	resultCh := make(chan mockTask, 1)
+	go func() {
+		resultCh <- mockTask{ID: 1, Status: "done"}
+	}()
+
+	task := <-resultCh
+	c.JSON(http.StatusOK, gin.H{
+		"mock":      "ok",
+		"mode":      "async",
+		"framework": "gin",
+		"task":      task,
+	})
+}
+
+// MockItem is a public GET /mock/items/:id endpoint.
+func MockItem(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id"})
+		return
+	}
+
+	mockMu.RLock()
+	var found *mockItem
+	for i := range mockItems {
+		if mockItems[i].ID == id {
+			item := mockItems[i]
+			found = &item
+			break
+		}
+	}
+	mockMu.RUnlock()
+
+	if found == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"mock":      "ok",
+		"mode":      "sync",
+		"framework": "gin",
+		"item":      *found,
+	})
+}

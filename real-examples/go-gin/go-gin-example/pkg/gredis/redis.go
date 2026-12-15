@@ -2,116 +2,109 @@ package gredis
 
 import (
 	"encoding/json"
+	"errors"
+	"strings"
+	"sync"
 	"time"
-
-	"github.com/gomodule/redigo/redis"
-
-	"github.com/EDDYCJY/go-gin-example/pkg/setting"
 )
 
-var RedisConn *redis.Pool
+// ErrNotFound is returned when a key does not exist or has expired.
+var ErrNotFound = errors.New("gredis: key not found")
 
-// Setup Initialize the Redis instance
+type cacheEntry struct {
+	value     []byte
+	expiresAt time.Time
+}
+
+var (
+	mu    sync.RWMutex
+	store = make(map[string]cacheEntry)
+)
+
+// Setup initializes the in-memory cache. No Redis connection is used.
 func Setup() error {
-	RedisConn = &redis.Pool{
-		MaxIdle:     setting.RedisSetting.MaxIdle,
-		MaxActive:   setting.RedisSetting.MaxActive,
-		IdleTimeout: setting.RedisSetting.IdleTimeout,
-		Dial: func() (redis.Conn, error) {
-			c, err := redis.Dial("tcp", setting.RedisSetting.Host)
-			if err != nil {
-				return nil, err
-			}
-			if setting.RedisSetting.Password != "" {
-				if _, err := c.Do("AUTH", setting.RedisSetting.Password); err != nil {
-					c.Close()
-					return nil, err
-				}
-			}
-			return c, err
-		},
-		TestOnBorrow: func(c redis.Conn, t time.Time) error {
-			_, err := c.Do("PING")
-			return err
-		},
+	mu.Lock()
+	if store == nil {
+		store = make(map[string]cacheEntry)
 	}
-
+	mu.Unlock()
 	return nil
 }
 
-// Set a key/value
-func Set(key string, data interface{}, time int) error {
-	conn := RedisConn.Get()
-	defer conn.Close()
-
+// Set a key/value with a TTL in seconds (ttl <= 0 means no expiration).
+func Set(key string, data interface{}, ttl int) error {
 	value, err := json.Marshal(data)
 	if err != nil {
 		return err
 	}
 
-	_, err = conn.Do("SET", key, value)
-	if err != nil {
-		return err
+	entry := cacheEntry{value: value}
+	if ttl > 0 {
+		entry.expiresAt = time.Now().Add(time.Duration(ttl) * time.Second)
 	}
 
-	_, err = conn.Do("EXPIRE", key, time)
-	if err != nil {
-		return err
-	}
-
+	mu.Lock()
+	store[key] = entry
+	mu.Unlock()
 	return nil
 }
 
 // Exists check a key
 func Exists(key string) bool {
-	conn := RedisConn.Get()
-	defer conn.Close()
-
-	exists, err := redis.Bool(conn.Do("EXISTS", key))
-	if err != nil {
+	mu.RLock()
+	entry, ok := store[key]
+	mu.RUnlock()
+	if !ok {
 		return false
 	}
-
-	return exists
+	if !entry.expiresAt.IsZero() && time.Now().After(entry.expiresAt) {
+		mu.Lock()
+		delete(store, key)
+		mu.Unlock()
+		return false
+	}
+	return true
 }
 
 // Get get a key
 func Get(key string) ([]byte, error) {
-	conn := RedisConn.Get()
-	defer conn.Close()
-
-	reply, err := redis.Bytes(conn.Do("GET", key))
-	if err != nil {
-		return nil, err
+	if !Exists(key) {
+		return nil, ErrNotFound
 	}
 
-	return reply, nil
+	mu.RLock()
+	entry, ok := store[key]
+	mu.RUnlock()
+	if !ok {
+		return nil, ErrNotFound
+	}
+
+	copied := make([]byte, len(entry.value))
+	copy(copied, entry.value)
+	return copied, nil
 }
 
-// Delete delete a kye
+// Delete delete a key
 func Delete(key string) (bool, error) {
-	conn := RedisConn.Get()
-	defer conn.Close()
+	mu.Lock()
+	defer mu.Unlock()
 
-	return redis.Bool(conn.Do("DEL", key))
+	if _, ok := store[key]; !ok {
+		return false, nil
+	}
+	delete(store, key)
+	return true, nil
 }
 
-// LikeDeletes batch delete
+// LikeDeletes batch delete keys containing the given substring.
 func LikeDeletes(key string) error {
-	conn := RedisConn.Get()
-	defer conn.Close()
+	mu.Lock()
+	defer mu.Unlock()
 
-	keys, err := redis.Strings(conn.Do("KEYS", "*"+key+"*"))
-	if err != nil {
-		return err
-	}
-
-	for _, key := range keys {
-		_, err = Delete(key)
-		if err != nil {
-			return err
+	for k := range store {
+		if strings.Contains(k, key) {
+			delete(store, k)
 		}
 	}
-
 	return nil
 }

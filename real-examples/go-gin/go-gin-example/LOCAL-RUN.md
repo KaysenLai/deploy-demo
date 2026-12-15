@@ -93,3 +93,26 @@ GET /auth （方法不符）                          => 404 | 404 page not foun
 
 - 完整上游代码：`main.go`、`routers/`、`middleware/`、`models/`、`service/`、`pkg/`、`docs/`、`conf/app.ini`。
 - 本地新增：`run-local.sh`、本文件；运行期产物 `runtime/blog.db`、`runtime/logs/*` 已被 `.gitignore` 忽略。
+
+## Mock 接口与去依赖说明
+
+- **移除的 DB / 外部依赖**：`models` 不再引入 `jinzhu/gorm` 与 MySQL/SQLite 驱动，不再打开任何数据库连接、不再 AutoMigrate/seed，运行时文件 `runtime/blog.db` 已删除；`pkg/gredis` 改为进程内 `map + mutex + TTL` 缓存，不再连接 Redis；`pkg/setting` 与 `conf/app.ini`（含 overlay `sim/real-overlays/go-gin-example/conf/app.ini`）已移除 `[database]` 与 `[redis]` 配置段；`go.mod` 中历史 DB/Redis 依赖不再被任何源码导入。
+- **内存替代实现**：`models/models.go`、`tag.go`、`article.go`、`auth.go` 用 `sync.RWMutex` + slice 实现原来的 Tag/Article/Auth 模型函数并预置 `local` 标签、示例文章与 `test / test123` 账号，保持 `/auth`、`/api/v1/tags`、`/api/v1/articles` 等接口语义；`pkg/gredis` 保留 `Set/Exists/Get/Delete/LikeDeletes` 签名供 service 缓存层使用。
+- **新增公开 Mock 接口**（在 `routers/router.go` 直接通过 `r.GET` 注册到 Gin engine，不经过 `jwt.JWT()` 中间件，处理函数位于 `routers/mock.go`）：
+  - `GET /mock/sync`：200，`application/json`，返回 `mock/mode=sync/framework=gin/items`（1~3 号 mock item）。
+  - `GET /mock/async`：200，`application/json`，在 handler 中启动 Go goroutine 计算任务结果，经带缓冲 channel 返回后响应，`task={"id":1,"status":"done"}`；无共享可变状态，并发安全。
+  - `GET /mock/items/:id`：200，`application/json`，使用 Gin 路径参数 `:id`，`/mock/items/1` 返回 `item={"id":1,"name":"mock-item-1"}`。
+- **原有接口**：`/swagger/index.html` 200（含 Swagger UI）；`/api/v1/tags` 无 token 仍由 JWT 中间件返回 401；带有效 token（`POST /auth` 表单 `username=test&password=test123`）调用 `/api/v1/tags`、`/api/v1/articles` 改为返回内存 mock 数据（200）。
+- **验证方式**：
+  ```bash
+  go build ./...
+  PORT=8331 go run main.go &
+  curl -s http://127.0.0.1:8331/mock/sync
+  curl -s http://127.0.0.1:8331/mock/async
+  curl -s http://127.0.0.1:8331/mock/items/1
+  curl -s http://127.0.0.1:8331/swagger/index.html
+  curl -s -o /dev/null -w '%{http_code}\n' 'http://127.0.0.1:8331/api/v1/tags'
+  TOKEN=$(curl -s -X POST -d 'username=test&password=test123' http://127.0.0.1:8331/auth | sed -E 's/.*"token":"([^"]+)".*/\1/')
+  curl -s "http://127.0.0.1:8331/api/v1/tags?token=$TOKEN"
+  ```
+- **运行期仅需**：`PORT`（可选，覆盖 `conf/app.ini` 的 `[server] HttpPort`）；无需任何 DB/Redis 环境变量。

@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Local launcher for the eddycjy/go-gin-example sample.
+# Local zero-dependency launcher for the eddycjy/go-gin-example sample.
 #
-# Replaces the upstream MySQL + Redis services with a SQLite file database.
-# Redis is optional at runtime: only the tag/article cache uses it, and a
-# missing Redis instance degrades to direct database reads.
+# The service now uses in-memory mock models and an in-memory cache:
+# no MySQL, SQLite or Redis connection is required or attempted.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -15,7 +14,7 @@ export PORT="${PORT:-8108}"
 
 mkdir -p runtime/export runtime/upload/images runtime/qrcode runtime/logs
 
-echo "[run-local] GOPROXY=$GOPROXY PORT=$PORT db=runtime/blog.db"
+echo "[run-local] GOPROXY=$GOPROXY PORT=$PORT storage=in-memory (no DB/Redis)"
 
 go mod download
 exec go run main.go

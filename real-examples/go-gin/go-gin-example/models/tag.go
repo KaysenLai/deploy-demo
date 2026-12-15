@@ -1,9 +1,5 @@
 package models
 
-import (
-	"github.com/jinzhu/gorm"
-)
-
 type Tag struct {
 	Model
 
@@ -13,102 +9,224 @@ type Tag struct {
 	State      int    `json:"state"`
 }
 
+var (
+	tags      = []Tag{}
+	nextTagID = 1
+)
+
+func seedTagsLocked() {
+	if len(tags) > 0 {
+		return
+	}
+	now := nowUnix()
+	tags = []Tag{
+		{
+			Model:      Model{ID: 1, CreatedOn: now, ModifiedOn: now},
+			Name:       "local",
+			CreatedBy:  "tester",
+			ModifiedBy: "tester",
+			State:      1,
+		},
+	}
+	nextTagID = 2
+}
+
+func tagMatches(tag Tag, maps interface{}) bool {
+	if tag.DeletedOn != 0 {
+		return false
+	}
+	if maps == nil {
+		return true
+	}
+	m, ok := maps.(map[string]interface{})
+	if !ok {
+		return true
+	}
+	if v, ok := m["deleted_on"]; ok && tag.DeletedOn != toInt(v) {
+		return false
+	}
+	if v, ok := m["name"]; ok && tag.Name != toString(v) {
+		return false
+	}
+	if v, ok := m["state"]; ok && tag.State != toInt(v) {
+		return false
+	}
+	return true
+}
+
+func toInt(v interface{}) int {
+	switch n := v.(type) {
+	case int:
+		return n
+	case int8:
+		return int(n)
+	case int16:
+		return int(n)
+	case int32:
+		return int(n)
+	case int64:
+		return int(n)
+	case uint:
+		return int(n)
+	case uint8:
+		return int(n)
+	case uint16:
+		return int(n)
+	case uint32:
+		return int(n)
+	case uint64:
+		return int(n)
+	case float64:
+		return int(n)
+	default:
+		return 0
+	}
+}
+
+func toString(v interface{}) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	return ""
+}
+
 // ExistTagByName checks if there is a tag with the same name
 func ExistTagByName(name string) (bool, error) {
-	var tag Tag
-	err := db.Select("id").Where("name = ? AND deleted_on = ? ", name, 0).First(&tag).Error
-	if err != nil && err != gorm.ErrRecordNotFound {
-		return false, err
-	}
+	storeMu.RLock()
+	defer storeMu.RUnlock()
 
-	if tag.ID > 0 {
-		return true, nil
+	for _, tag := range tags {
+		if tag.DeletedOn == 0 && tag.Name == name {
+			return true, nil
+		}
 	}
-
 	return false, nil
 }
 
 // AddTag Add a Tag
 func AddTag(name string, state int, createdBy string) error {
-	tag := Tag{
+	storeMu.Lock()
+	defer storeMu.Unlock()
+
+	now := nowUnix()
+	tags = append(tags, Tag{
+		Model:     Model{ID: nextTagID, CreatedOn: now, ModifiedOn: now},
 		Name:      name,
 		State:     state,
 		CreatedBy: createdBy,
-	}
-	if err := db.Create(&tag).Error; err != nil {
-		return err
-	}
-
+	})
+	nextTagID++
 	return nil
 }
 
 // GetTags gets a list of tags based on paging and constraints
 func GetTags(pageNum int, pageSize int, maps interface{}) ([]Tag, error) {
-	var (
-		tags []Tag
-		err  error
-	)
+	storeMu.RLock()
+	defer storeMu.RUnlock()
 
-	if pageSize > 0 && pageNum > 0 {
-		err = db.Where(maps).Find(&tags).Offset(pageNum).Limit(pageSize).Error
-	} else {
-		err = db.Where(maps).Find(&tags).Error
+	result := make([]Tag, 0)
+	for _, tag := range tags {
+		if tagMatches(tag, maps) {
+			result = append(result, tag)
+		}
 	}
 
-	if err != nil && err != gorm.ErrRecordNotFound {
-		return nil, err
+	if pageSize > 0 {
+		if pageNum < 0 {
+			pageNum = 0
+		}
+		if pageNum > len(result) {
+			pageNum = len(result)
+		}
+		end := pageNum + pageSize
+		if end > len(result) {
+			end = len(result)
+		}
+		result = result[pageNum:end]
 	}
 
-	return tags, nil
+	return result, nil
 }
 
 // GetTagTotal counts the total number of tags based on the constraint
 func GetTagTotal(maps interface{}) (int, error) {
-	var count int
-	if err := db.Model(&Tag{}).Where(maps).Count(&count).Error; err != nil {
-		return 0, err
-	}
+	storeMu.RLock()
+	defer storeMu.RUnlock()
 
+	count := 0
+	for _, tag := range tags {
+		if tagMatches(tag, maps) {
+			count++
+		}
+	}
 	return count, nil
 }
 
 // ExistTagByID determines whether a Tag exists based on the ID
 func ExistTagByID(id int) (bool, error) {
-	var tag Tag
-	err := db.Select("id").Where("id = ? AND deleted_on = ? ", id, 0).First(&tag).Error
-	if err != nil && err != gorm.ErrRecordNotFound {
-		return false, err
-	}
-	if tag.ID > 0 {
-		return true, nil
-	}
+	storeMu.RLock()
+	defer storeMu.RUnlock()
 
+	for _, tag := range tags {
+		if tag.DeletedOn == 0 && tag.ID == id {
+			return true, nil
+		}
+	}
 	return false, nil
 }
 
-// DeleteTag delete a tag
+// DeleteTag delete a tag (soft delete)
 func DeleteTag(id int) error {
-	if err := db.Where("id = ?", id).Delete(&Tag{}).Error; err != nil {
-		return err
-	}
+	storeMu.Lock()
+	defer storeMu.Unlock()
 
+	for i := range tags {
+		if tags[i].DeletedOn == 0 && tags[i].ID == id {
+			tags[i].DeletedOn = nowUnix()
+			return nil
+		}
+	}
 	return nil
 }
 
 // EditTag modify a single tag
 func EditTag(id int, data interface{}) error {
-	if err := db.Model(&Tag{}).Where("id = ? AND deleted_on = ? ", id, 0).Updates(data).Error; err != nil {
-		return err
-	}
+	storeMu.Lock()
+	defer storeMu.Unlock()
 
+	updates, _ := data.(map[string]interface{})
+	for i := range tags {
+		if tags[i].DeletedOn != 0 || tags[i].ID != id {
+			continue
+		}
+		if updates != nil {
+			if v, ok := updates["name"]; ok {
+				tags[i].Name = toString(v)
+			}
+			if v, ok := updates["modified_by"]; ok {
+				tags[i].ModifiedBy = toString(v)
+			}
+			if v, ok := updates["state"]; ok {
+				tags[i].State = toInt(v)
+			}
+		}
+		tags[i].ModifiedOn = nowUnix()
+		return nil
+	}
 	return nil
 }
 
-// CleanAllTag clear all tag
+// CleanAllTag clear all soft-deleted tags
 func CleanAllTag() (bool, error) {
-	if err := db.Unscoped().Where("deleted_on != ? ", 0).Delete(&Tag{}).Error; err != nil {
-		return false, err
-	}
+	storeMu.Lock()
+	defer storeMu.Unlock()
 
+	remaining := tags[:0]
+	for _, tag := range tags {
+		if tag.DeletedOn == 0 {
+			remaining = append(remaining, tag)
+		}
+	}
+	tags = remaining
 	return true, nil
 }
