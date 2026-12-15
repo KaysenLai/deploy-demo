@@ -116,6 +116,14 @@ func (a *App) EnableCORS(origins []string) {
 	a.origins = origins
 }
 
+// ServeMuxHandleFunc registers a raw http.HandlerFunc directly on the
+// underlying http.ServeMux using a native ServeMux pattern (for example
+// "GET /mock/sync" or "GET /mock/items/{id}"). It bypasses the application
+// middleware and is intended for framework-native mock endpoints.
+func (a *App) ServeMuxHandleFunc(pattern string, handler http.HandlerFunc) {
+	a.mux.HandleFunc(pattern, handler)
+}
+
 // HandlerFuncNoMid sets a handler function for a given HTTP method and path
 // pair to the application server mux. Does not include the application
 // middleware or OTEL tracing.

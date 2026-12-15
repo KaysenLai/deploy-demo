@@ -15,33 +15,20 @@ import (
 
 	"github.com/ardanlabs/conf/v3"
 	"github.com/ardanlabs/service/api/services/sales/build"
-	"github.com/ardanlabs/service/app/sdk/authclient"
-	"github.com/ardanlabs/service/app/sdk/authclient/grpc"
-	http2 "github.com/ardanlabs/service/app/sdk/authclient/http"
+	authmock "github.com/ardanlabs/service/app/sdk/authclient/mock"
 	"github.com/ardanlabs/service/app/sdk/debug"
 	"github.com/ardanlabs/service/app/sdk/mux"
 	"github.com/ardanlabs/service/business/domain/auditbus"
-	"github.com/ardanlabs/service/business/domain/auditbus/extensions/auditotel"
-	"github.com/ardanlabs/service/business/domain/auditbus/stores/auditdb"
 	"github.com/ardanlabs/service/business/domain/homebus"
-	"github.com/ardanlabs/service/business/domain/homebus/extensions/homeotel"
-	"github.com/ardanlabs/service/business/domain/homebus/stores/homedb"
 	"github.com/ardanlabs/service/business/domain/productbus"
-	"github.com/ardanlabs/service/business/domain/productbus/extensions/productotel"
-	"github.com/ardanlabs/service/business/domain/productbus/stores/productpg"
-	"github.com/ardanlabs/service/business/domain/productbus/stores/productsqlite"
 	"github.com/ardanlabs/service/business/domain/userbus"
 	"github.com/ardanlabs/service/business/domain/userbus/extensions/useraudit"
-	"github.com/ardanlabs/service/business/domain/userbus/extensions/userotel"
-	"github.com/ardanlabs/service/business/domain/userbus/stores/usercache"
-	"github.com/ardanlabs/service/business/domain/userbus/stores/userdb"
 	"github.com/ardanlabs/service/business/domain/vproductbus"
-	"github.com/ardanlabs/service/business/domain/vproductbus/extensions/vproductotel"
-	"github.com/ardanlabs/service/business/domain/vproductbus/stores/vproductdb"
 	"github.com/ardanlabs/service/business/sdk/delegate"
-	"github.com/ardanlabs/service/business/sdk/sqldb"
+	"github.com/ardanlabs/service/business/sdk/memstore"
 	"github.com/ardanlabs/service/foundation/logger"
 	"github.com/ardanlabs/service/foundation/otel"
+	"go.opentelemetry.io/otel/trace/noop"
 )
 
 /*
@@ -95,30 +82,6 @@ func run(ctx context.Context, log *logger.Logger) error {
 			DebugHost          string        `conf:"default:0.0.0.0:3010"`
 			CORSAllowedOrigins []string      `conf:"default:*"`
 		}
-		Auth struct {
-			Host      string `conf:"default:http://auth-service:6000"`
-			Mechanism string `conf:"default:http"`
-			GRPC      struct {
-				Host string `conf:"default:auth-service:6001"`
-			}
-		}
-		DB struct {
-			User         string `conf:"default:postgres"`
-			Password     string `conf:"default:postgres,mask"`
-			Host         string `conf:"default:database-service"`
-			Name         string `conf:"default:postgres"`
-			MaxIdleConns int    `conf:"default:0"`
-			MaxOpenConns int    `conf:"default:0"`
-			DisableTLS   bool   `conf:"default:true"`
-		}
-		Tempo struct {
-			Host        string  `conf:"default:tempo:4317"`
-			ServiceName string  `conf:"default:sales"`
-			Probability float64 `conf:"default:0.05"`
-			// Shouldn't use a high Probability value in non-developer systems.
-			// 0.05 should be enough for most systems. Some might want to have
-			// this even lower.
-		}
 	}{
 		Build: tag,
 		Desc:  "Sales",
@@ -151,99 +114,40 @@ func run(ctx context.Context, log *logger.Logger) error {
 	expvar.NewString("build").Set(cfg.Build)
 
 	// -------------------------------------------------------------------------
-	// Database Support
+	// Create Business Packages (in-memory stores, no database)
 
-	log.Info(ctx, "startup", "status", "initializing database support", "hostport", cfg.DB.Host)
-
-	db, err := sqldb.Open(sqldb.Config{
-		User:         cfg.DB.User,
-		Password:     cfg.DB.Password,
-		Host:         cfg.DB.Host,
-		Name:         cfg.DB.Name,
-		MaxIdleConns: cfg.DB.MaxIdleConns,
-		MaxOpenConns: cfg.DB.MaxOpenConns,
-		DisableTLS:   cfg.DB.DisableTLS,
-	})
-	if err != nil {
-		return fmt.Errorf("connecting to db: %w", err)
-	}
-
-	defer db.Close()
-
-	// -------------------------------------------------------------------------
-	// Create Business Packages
+	log.Info(ctx, "startup", "status", "initializing in-memory business stores")
 
 	delegate := delegate.New(log)
 
-	auditOtelExt := auditotel.NewExtension()
-	auditStorage := auditdb.NewStore(log, db)
-	auditBus := auditbus.NewBusiness(log, auditStorage, auditOtelExt)
+	auditStorage := memstore.NewAuditStore()
+	auditBus := auditbus.NewBusiness(log, auditStorage)
 
-	userOtelExt := userotel.NewExtension()
 	userAuditExt := useraudit.NewExtension(auditBus)
-	userStorage := usercache.NewStore(log, userdb.NewStore(log, db), time.Minute)
-	userBus := userbus.NewBusiness(log, delegate, userStorage, userOtelExt, userAuditExt)
+	userStorage := memstore.NewUserStore()
+	userBus := userbus.NewBusiness(log, delegate, userStorage, userAuditExt)
 
-	productOtelExt := productotel.NewExtension()
+	productStorage := memstore.NewProductStore()
+	productBus := productbus.NewBusiness(log, userBus, delegate, productStorage)
 
-	// The product store picks the SQL dialect that matches the configured
-	// database: Postgres by default, the SQLite flavor for local runs.
-	var productStorage productbus.Storer = productpg.NewStore(log, db)
-	if sqldb.IsSQLite(db) {
-		productStorage = productsqlite.NewStore(log, db)
-	}
+	homeStorage := memstore.NewHomeStore()
+	homeBus := homebus.NewBusiness(log, userBus, delegate, homeStorage)
 
-	productBus := productbus.NewBusiness(log, userBus, delegate, productStorage, productOtelExt)
-
-	homeOtelExt := homeotel.NewExtension()
-	homeStorage := homedb.NewStore(log, db)
-	homeBus := homebus.NewBusiness(log, userBus, delegate, homeStorage, homeOtelExt)
-
-	vproductOtelExt := vproductotel.NewExtension()
-	vproductStorage := vproductdb.NewStore(log, db)
-	vproductBus := vproductbus.NewBusiness(vproductStorage, vproductOtelExt)
+	vproductStorage := memstore.NewVProductStore()
+	vproductBus := vproductbus.NewBusiness(vproductStorage)
 
 	// -------------------------------------------------------------------------
-	// Initialize authentication support
+	// Initialize mock authentication support (no external auth service)
 
-	log.Info(ctx, "startup", "status", "initializing authentication support")
+	log.Info(ctx, "startup", "status", "initializing mock authentication support")
 
-	var authClient authclient.Authenticator
-	switch cfg.Auth.Mechanism {
-	case "grpc":
-		authClient, err = grpc.New(log, cfg.Auth.GRPC.Host)
-	default:
-		authClient, err = http2.New(log, cfg.Auth.Host)
-	}
-
-	if err != nil {
-		log.Error(ctx, "failed to initialize authentication client", "error", err)
-		return fmt.Errorf("failed to initialize authentication client: %w", err)
-	}
-
+	authClient := authmock.New()
 	defer authClient.Close()
 
 	// -------------------------------------------------------------------------
-	// Start Tracing Support
+	// Start Tracing Support (noop, no Tempo exporter)
 
-	log.Info(ctx, "startup", "status", "initializing tracing support")
-
-	traceProvider, teardown, err := otel.InitTracing(otel.Config{
-		ServiceName: cfg.Tempo.ServiceName,
-		Host:        cfg.Tempo.Host,
-		ExcludedRoutes: map[string]struct{}{
-			"/v1/liveness":  {},
-			"/v1/readiness": {},
-		},
-		Probability: cfg.Tempo.Probability,
-	})
-	if err != nil {
-		return fmt.Errorf("starting tracing: %w", err)
-	}
-
-	defer teardown(context.Background())
-
-	tracer := traceProvider.Tracer(cfg.Tempo.ServiceName)
+	tracer := noop.NewTracerProvider().Tracer("sales")
 
 	// -------------------------------------------------------------------------
 	// Start Debug Service
@@ -267,7 +171,6 @@ func run(ctx context.Context, log *logger.Logger) error {
 	cfgMux := mux.Config{
 		Build:  tag,
 		Log:    log,
-		DB:     db,
 		Tracer: tracer,
 		BusConfig: mux.BusConfig{
 			AuditBus:    auditBus,

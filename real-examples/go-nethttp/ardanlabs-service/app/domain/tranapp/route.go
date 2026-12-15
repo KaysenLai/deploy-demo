@@ -28,10 +28,15 @@ func Routes(app *web.App, cfg Config) {
 	const version = "v1"
 
 	authen := mid.Authenticate(cfg.AuthClient)
-	transaction := mid.BeginCommitRollback(cfg.Log, sqldb.NewBeginner(cfg.DB))
 	ruleAdmin := mid.Authorize(cfg.AuthClient, auth.RuleAdminOnly)
 
-	api := newApp(cfg.UserBus, cfg.ProductBus)
+	api := newApp(cfg.UserBus, cfg.ProductBus, cfg.DB == nil)
 
+	if cfg.DB == nil {
+		app.HandlerFunc(http.MethodPost, version, "/tranexample", api.create, authen, ruleAdmin)
+		return
+	}
+
+	transaction := mid.BeginCommitRollback(cfg.Log, sqldb.NewBeginner(cfg.DB))
 	app.HandlerFunc(http.MethodPost, version, "/tranexample", api.create, authen, ruleAdmin, transaction)
 }

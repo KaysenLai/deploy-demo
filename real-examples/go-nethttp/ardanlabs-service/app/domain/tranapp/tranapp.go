@@ -16,12 +16,14 @@ import (
 type app struct {
 	userBus    userbus.ExtBusiness
 	productBus productbus.ExtBusiness
+	noTx       bool
 }
 
-func newApp(userBus userbus.ExtBusiness, productBus productbus.ExtBusiness) *app {
+func newApp(userBus userbus.ExtBusiness, productBus productbus.ExtBusiness, noTx bool) *app {
 	return &app{
 		userBus:    userBus,
 		productBus: productBus,
+		noTx:       noTx,
 	}
 }
 
@@ -30,6 +32,9 @@ func newApp(userBus userbus.ExtBusiness, productBus productbus.ExtBusiness) *app
 func (a *app) newWithTx(ctx context.Context) (*app, error) {
 	tx, err := mid.GetTran(ctx)
 	if err != nil {
+		if a.noTx {
+			return a, nil
+		}
 		return nil, err
 	}
 

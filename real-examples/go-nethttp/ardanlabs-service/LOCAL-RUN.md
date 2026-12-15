@@ -152,3 +152,24 @@ for p in 8110 8111 6000 6010; do lsof -ti tcp:$p >/dev/null || echo "$p free"; d
 - **`department` 返回 `"NULL"` 字符串**：上游 `name.Null.String()` 对未设置值的既有行为，与 SQLite 无关。
 - 未运行上游 `make test`（需要 Docker/Postgres 的集成测试被跳过）；已验证的仅是"进程启动 + HTTP 路由可调通 + SQLite 读写"。
 - 迁移脚本为一次性重放（`CREATE TABLE IF NOT EXISTS` + `INSERT OR IGNORE`），没有版本表，不适合作为生产迁移方案。
+
+## Mock 接口与去依赖说明
+
+- **移除的 DB / 外部依赖**：启动时不再调用 `sqldb.Open`，不再连接 SQLite/Postgres；移除 OAuth/auth 服务（`SALES_AUTH_HOST`）调用、Tempo/OTel exporter（不再调用 `otel.InitTracing`，改用 noop tracer）；不再需要执行 `migrate-seed`，活动 SQLite 文件 `data/service.db` 与配套 `run-local-auth.sh` 已删除。
+- **内存替代实现**：`business/sdk/memstore` 提供 user/product/home/audit/vproduct 五个 `Storer` 的内存实现（种子含 `admin@example.com`、`user@example.com` 与一个 `Gopher Mug` 商品）；`app/sdk/authclient/mock` 提供始终认证为 admin 且全部放行的 mock `Authenticator`；`app/domain/checkapp` 在 DB 为 nil 时 readiness 直接返回 204，`app/domain/tranapp` 在 DB 为 nil 时跳过事务中间件。
+- **新增公开 Mock 接口**（通过 `foundation/web` 新增的 `ServeMuxHandleFunc` 直接用原生 `http.ServeMux` 与 Go 1.22 方法模式注册，不经过鉴权中间件，实现在 `app/domain/mockapp/route.go`）：
+  - `GET /mock/sync`：200，`application/json`，返回 `mock/mode=sync/framework=nethttp/items`（1~3 号 mock item）。
+  - `GET /mock/async`：200，`application/json`，在 handler 内启动 Go goroutine 计算任务结果，通过带缓冲 channel 回传后响应，返回 `mock/mode=async/framework=nethttp/task={"id":1,"status":"done"}`；不共享可变状态，并发安全。
+  - `GET /mock/items/{id}`：200，`application/json`，使用 ServeMux 路径参数 `r.PathValue("id")` 解析，`/mock/items/1` 返回 `item={"id":1,"name":"mock-item-1"}`。
+- **原有接口**：`/v1/liveness` 200（含 `up`）、`/` 200 保持不变；`/v1/products` 无需连接外部服务，经 mock 鉴权后返回内存中的商品数据（200）。
+- **验证方式**：
+  ```bash
+  go build ./...
+  SALES_WEB_API_HOST=0.0.0.0:8330 SALES_WEB_DEBUG_HOST=0.0.0.0:0 go run ./api/services/sales &
+  curl -s http://127.0.0.1:8330/mock/sync
+  curl -s http://127.0.0.1:8330/mock/async
+  curl -s http://127.0.0.1:8330/mock/items/1
+  curl -s http://127.0.0.1:8330/v1/liveness
+  curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8330/v1/products
+  ```
+- **运行期仅需**：`SALES_WEB_API_HOST`（可选，默认 `0.0.0.0:3000`）、`SALES_WEB_DEBUG_HOST`（可选）；所有 DB/Auth/Tempo 连接类环境变量均可忽略。

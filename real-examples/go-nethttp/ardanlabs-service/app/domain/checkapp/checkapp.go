@@ -36,6 +36,10 @@ func (a *app) readiness(ctx context.Context, r *http.Request) web.Encoder {
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 
+	if a.db == nil {
+		return nil
+	}
+
 	if err := sqldb.StatusCheck(ctx, a.db); err != nil {
 		a.log.Info(ctx, "readiness failure", "ERROR", err)
 		return errs.New(errs.Internal, err)
