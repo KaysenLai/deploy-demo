@@ -12,8 +12,12 @@ import (
 // See: https://github.com/gofiber/contrib/jwt
 func JWTProtected() func(*fiber.Ctx) error {
 	// Create config for JWT authentication middleware.
+	secret := os.Getenv("JWT_SECRET_KEY")
+	if secret == "" {
+		secret = "local-dev-jwt-secret"
+	}
 	config := jwtMiddleware.Config{
-		SigningKey:   jwtMiddleware.SigningKey{Key: []byte(os.Getenv("JWT_SECRET_KEY"))},
+		SigningKey:   jwtMiddleware.SigningKey{Key: []byte(secret)},
 		ContextKey:   "jwt", // used in private routes
 		ErrorHandler: jwtError,
 	}

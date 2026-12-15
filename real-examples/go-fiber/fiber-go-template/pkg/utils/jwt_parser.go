@@ -76,5 +76,9 @@ func verifyToken(c *fiber.Ctx) (*jwt.Token, error) {
 }
 
 func jwtKeyFunc(token *jwt.Token) (interface{}, error) {
-	return []byte(os.Getenv("JWT_SECRET_KEY")), nil
+	secret := os.Getenv("JWT_SECRET_KEY")
+	if secret == "" {
+		secret = "local-dev-jwt-secret"
+	}
+	return []byte(secret), nil
 }

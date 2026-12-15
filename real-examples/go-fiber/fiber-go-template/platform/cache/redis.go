@@ -1,31 +1,56 @@
 package cache
 
 import (
-	"os"
-	"strconv"
-
-	"github.com/create-go-app/fiber-go-template/pkg/utils"
-
-	"github.com/redis/go-redis/v9"
+	"context"
+	"fmt"
+	"sync"
+	"time"
 )
 
-// RedisConnection func for connect to Redis server.
-func RedisConnection() (*redis.Client, error) {
-	// Define Redis database number.
-	dbNumber, _ := strconv.Atoi(os.Getenv("REDIS_DB_NUMBER"))
+// MemoryResult mimics a minimal Redis command result.
+type MemoryResult struct {
+	err error
+}
 
-	// Build Redis connection URL.
-	redisConnURL, err := utils.ConnectionURLBuilder("redis")
-	if err != nil {
-		return nil, err
+// Err returns the command error (always nil for the in-memory store).
+func (r *MemoryResult) Err() error { return r.err }
+
+// MemoryClient is an in-memory replacement for the Redis client.
+type MemoryClient struct {
+	mu   sync.RWMutex
+	data map[string]string
+}
+
+var defaultClient = &MemoryClient{data: make(map[string]string)}
+
+// RedisConnection returns the process-local in-memory token store.
+// No external Redis connection is established.
+func RedisConnection() (*MemoryClient, error) {
+	return defaultClient, nil
+}
+
+// Set stores a value in memory.
+func (c *MemoryClient) Set(_ context.Context, key string, value interface{}, _ time.Duration) *MemoryResult {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.data[key] = fmt.Sprint(value)
+	return &MemoryResult{}
+}
+
+// Del removes keys from memory.
+func (c *MemoryClient) Del(_ context.Context, keys ...string) *MemoryResult {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, key := range keys {
+		delete(c.data, key)
 	}
+	return &MemoryResult{}
+}
 
-	// Set Redis options.
-	options := &redis.Options{
-		Addr:     redisConnURL,
-		Password: os.Getenv("REDIS_PASSWORD"),
-		DB:       dbNumber,
-	}
-
-	return redis.NewClient(options), nil
+// Get returns the stored value for a key.
+func (c *MemoryClient) Get(key string) (string, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	value, ok := c.data[key]
+	return value, ok
 }

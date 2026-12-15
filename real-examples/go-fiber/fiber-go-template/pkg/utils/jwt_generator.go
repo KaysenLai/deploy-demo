@@ -41,11 +41,17 @@ func GenerateNewTokens(id string, credentials []string) (*Tokens, error) {
 }
 
 func generateNewAccessToken(id string, credentials []string) (string, error) {
-	// Set secret key from .env file.
+	// Set secret key from env, falling back to a local placeholder.
 	secret := os.Getenv("JWT_SECRET_KEY")
+	if secret == "" {
+		secret = "local-dev-jwt-secret"
+	}
 
-	// Set expires minutes count for secret key from .env file.
+	// Set expires minutes count from env, defaulting to 15 minutes.
 	minutesCount, _ := strconv.Atoi(os.Getenv("JWT_SECRET_KEY_EXPIRE_MINUTES_COUNT"))
+	if minutesCount <= 0 {
+		minutesCount = 15
+	}
 
 	// Create a new claims.
 	claims := jwt.MapClaims{}
@@ -80,7 +86,11 @@ func generateNewRefreshToken() (string, error) {
 	hash := sha256.New()
 
 	// Create a new now date and time string with salt.
-	refresh := os.Getenv("JWT_REFRESH_KEY") + time.Now().String()
+	refreshSecret := os.Getenv("JWT_REFRESH_KEY")
+	if refreshSecret == "" {
+		refreshSecret = "local-dev-refresh-key"
+	}
+	refresh := refreshSecret + time.Now().String()
 
 	// See: https://pkg.go.dev/io#Writer.Write
 	_, err := hash.Write([]byte(refresh))
@@ -89,8 +99,11 @@ func generateNewRefreshToken() (string, error) {
 		return "", err
 	}
 
-	// Set expires hours count for refresh key from .env file.
+	// Set expires hours count from env, defaulting to 720 hours.
 	hoursCount, _ := strconv.Atoi(os.Getenv("JWT_REFRESH_KEY_EXPIRE_HOURS_COUNT"))
+	if hoursCount <= 0 {
+		hoursCount = 720
+	}
 
 	// Set expiration time.
 	expireTime := fmt.Sprint(time.Now().Add(time.Hour * time.Duration(hoursCount)).Unix())

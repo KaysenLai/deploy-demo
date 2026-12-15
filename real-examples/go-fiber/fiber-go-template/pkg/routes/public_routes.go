@@ -7,6 +7,11 @@ import (
 
 // PublicRoutes func for describe group of public routes.
 func PublicRoutes(a *fiber.App) {
+	// Public mock endpoints (no auth, no database).
+	a.Get("/mock/sync", controllers.MockSync)
+	a.Get("/mock/async", controllers.MockAsync)
+	a.Get("/mock/items/:id", controllers.MockItem)
+
 	// Create routes group.
 	route := a.Group("/api/v1")
 
