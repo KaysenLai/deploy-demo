@@ -1,94 +1,82 @@
 package database
 
 import (
-	"context"
 	"database/sql"
+	"time"
 
 	"github.com/dhax/go-base/auth/jwt"
 	"github.com/dhax/go-base/auth/pwdless"
-	"github.com/dhax/go-base/models"
-	"github.com/uptrace/bun"
 )
 
-// AccountStore implements database operations for account management by user.
+// AccountStore implements in-memory operations for account management by user.
 type AccountStore struct {
-	db *bun.DB
+	store *memoryStore
 }
 
-// NewAccountStore returns an AccountStore.
-func NewAccountStore(db *bun.DB) *AccountStore {
-	return &AccountStore{
-		db: db,
-	}
+// NewAccountStore returns an AccountStore backed by the in-memory store.
+func NewAccountStore() *AccountStore {
+	return &AccountStore{store: defaultMemoryStore}
 }
 
 // Get an account by ID.
 func (s *AccountStore) Get(id int) (*pwdless.Account, error) {
-	a := &pwdless.Account{ID: id}
-	err := s.db.NewSelect().
-		Model(a).
-		Where("id = ?", id).
-		Relation("Token").
-		Scan(context.Background())
-	return a, err
+	s.store.mu.RLock()
+	defer s.store.mu.RUnlock()
+	a, ok := s.store.accounts[id]
+	if !ok {
+		return nil, sql.ErrNoRows
+	}
+	c := cloneAccount(a)
+	c.Token = s.store.tokensForAccountLocked(id)
+	return c, nil
 }
 
 // Update an account.
 func (s *AccountStore) Update(a *pwdless.Account) error {
-	_, err := s.db.NewUpdate().
-		Model(a).
-		Column("email", "name").
-		WherePK().
-		Exec(context.Background())
-	return err
+	if err := a.Validate(); err != nil {
+		return err
+	}
+	s.store.mu.Lock()
+	defer s.store.mu.Unlock()
+	stored, ok := s.store.accounts[a.ID]
+	if !ok {
+		return sql.ErrNoRows
+	}
+	stored.Email = a.Email
+	stored.Name = a.Name
+	stored.UpdatedAt = time.Now()
+	a.UpdatedAt = stored.UpdatedAt
+	return nil
 }
 
 // Delete an account.
 func (s *AccountStore) Delete(a *pwdless.Account) error {
-	ctx := context.Background()
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{})
-	if err != nil {
-		return err
+	s.store.mu.Lock()
+	defer s.store.mu.Unlock()
+	if _, ok := s.store.accounts[a.ID]; !ok {
+		return sql.ErrNoRows
 	}
-	if _, err := tx.NewDelete().
-		Model((*jwt.Token)(nil)).
-		Where("account_id = ?", a.ID).
-		Exec(ctx); err != nil {
-		tx.Rollback()
-		return err
-	}
-	if _, err := tx.NewDelete().
-		Model((*models.Profile)(nil)).
-		Where("account_id = ?", a.ID).
-		Exec(ctx); err != nil {
-		tx.Rollback()
-		return err
-	}
-	if _, err := tx.NewDelete().
-		Model(a).
-		WherePK().
-		Exec(ctx); err != nil {
-		tx.Rollback()
-	}
-	tx.Commit()
+	s.store.deleteAccountLocked(a.ID)
 	return nil
 }
 
 // UpdateToken updates a jwt refresh token.
 func (s *AccountStore) UpdateToken(t *jwt.Token) error {
-	_, err := s.db.NewUpdate().
-		Model(t).
-		Column("identifier").
-		WherePK().
-		Exec(context.Background())
-	return err
+	s.store.mu.Lock()
+	defer s.store.mu.Unlock()
+	stored, ok := s.store.tokens[t.ID]
+	if !ok {
+		return sql.ErrNoRows
+	}
+	stored.Identifier = t.Identifier
+	stored.UpdatedAt = time.Now()
+	return nil
 }
 
 // DeleteToken deletes a jwt refresh token.
 func (s *AccountStore) DeleteToken(t *jwt.Token) error {
-	_, err := s.db.NewDelete().
-		Model(t).
-		WherePK().
-		Exec(context.Background())
-	return err
+	s.store.mu.Lock()
+	defer s.store.mu.Unlock()
+	delete(s.store.tokens, t.ID)
+	return nil
 }

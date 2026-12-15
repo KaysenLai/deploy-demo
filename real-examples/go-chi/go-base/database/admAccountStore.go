@@ -1,15 +1,15 @@
 package database
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"net/url"
+	"sort"
+	"strconv"
+	"time"
 
-	"github.com/dhax/go-base/auth/jwt"
 	"github.com/dhax/go-base/auth/pwdless"
 	"github.com/dhax/go-base/models"
-	"github.com/uptrace/bun"
 )
 
 var (
@@ -19,16 +19,14 @@ var (
 	ErrBadParams = errors.New("bad parameters")
 )
 
-// AdmAccountStore implements database operations for account management by admin.
+// AdmAccountStore implements in-memory operations for account management by admin.
 type AdmAccountStore struct {
-	db *bun.DB
+	store *memoryStore
 }
 
-// NewAdmAccountStore returns an AccountStore.
-func NewAdmAccountStore(db *bun.DB) *AdmAccountStore {
-	return &AdmAccountStore{
-		db: db,
-	}
+// NewAdmAccountStore returns an AdmAccountStore backed by the in-memory store.
+func NewAdmAccountStore() *AdmAccountStore {
+	return &AdmAccountStore{store: defaultMemoryStore}
 }
 
 // AccountFilter provides pagination and filtering options on accounts.
@@ -46,138 +44,158 @@ func NewAccountFilter(params any) (*AccountFilter, error) {
 		return nil, ErrBadParams
 	}
 	f := &AccountFilter{
-		Limit:  10, // Default limit
-		Offset: 0,  // Default offset
+		Limit:  10,
+		Offset: 0,
 		Filter: make(map[string]any),
 		Order:  v["order"],
 	}
-	// Parse limit and offset
 	if limit := v.Get("limit"); limit != "" {
-		f.Limit = int(limit[0] - '0')
+		parsed, err := strconv.Atoi(limit)
+		if err != nil {
+			return nil, ErrBadParams
+		}
+		f.Limit = parsed
 	}
 	if offset := v.Get("offset"); offset != "" {
-		f.Offset = int(offset[0] - '0')
+		parsed, err := strconv.Atoi(offset)
+		if err != nil {
+			return nil, ErrBadParams
+		}
+		f.Offset = parsed
 	}
-	// Parse filters
 	for key, values := range v {
-		if key != "limit" && key != "offset" && key != "order" {
+		if key != "limit" && key != "offset" && key != "order" && len(values) > 0 {
 			f.Filter[key] = values[0]
 		}
 	}
 	return f, nil
 }
 
-// Apply applies an AccountFilter on a bun.SelectQuery.
-func (f *AccountFilter) Apply(q *bun.SelectQuery) *bun.SelectQuery {
-	q = q.Limit(f.Limit).Offset(f.Offset)
-	for key, value := range f.Filter {
-		q = q.Where("? = ?", bun.Ident(key), value)
+func matchesAccountFilter(a *pwdless.Account, filter map[string]any) bool {
+	for key, raw := range filter {
+		value := ""
+		if s, ok := raw.(string); ok {
+			value = s
+		}
+		switch key {
+		case "email":
+			if a.Email != value {
+				return false
+			}
+		case "name":
+			if a.Name != value {
+				return false
+			}
+		case "active":
+			if strconv.FormatBool(a.Active) != value {
+				return false
+			}
+		case "id":
+			if strconv.Itoa(a.ID) != value {
+				return false
+			}
+		}
 	}
-	for _, order := range f.Order {
-		q = q.Order(order)
-	}
-	return q
+	return true
 }
 
-// List applies a filter and returns paginated array of matching results and total count.
+// List applies a filter and returns paginated matching accounts and total count.
 func (s *AdmAccountStore) List(f *AccountFilter) ([]pwdless.Account, int, error) {
-	var a []pwdless.Account
-	count, err := s.db.NewSelect().
-		Model(&a).
-		Apply(f.Apply).
-		ScanAndCount(context.Background())
-	if err != nil {
-		return nil, 0, err
+	s.store.mu.RLock()
+	defer s.store.mu.RUnlock()
+	matched := make([]pwdless.Account, 0, len(s.store.accounts))
+	for _, a := range s.store.accounts {
+		if f != nil && !matchesAccountFilter(a, f.Filter) {
+			continue
+		}
+		matched = append(matched, *cloneAccount(a))
 	}
-	return a, count, nil
+	sort.Slice(matched, func(i, j int) bool { return matched[i].ID < matched[j].ID })
+	total := len(matched)
+	limit, offset := 10, 0
+	if f != nil {
+		limit, offset = f.Limit, f.Offset
+	}
+	if offset > total {
+		offset = total
+	}
+	end := offset + limit
+	if limit < 0 || end > total {
+		end = total
+	}
+	if limit < 0 {
+		offset = total
+	}
+	if offset > end {
+		offset = end
+	}
+	return matched[offset:end], total, nil
 }
 
 // Create creates a new account.
 func (s *AdmAccountStore) Create(a *pwdless.Account) error {
-	exists, err := s.db.NewSelect().
-		Model((*pwdless.Account)(nil)).
-		Where("email = ?", a.Email).
-		Exists(context.Background())
-	if err != nil {
+	if err := a.Validate(); err != nil {
 		return err
 	}
-
-	if exists {
+	s.store.mu.Lock()
+	defer s.store.mu.Unlock()
+	if s.store.findAccountByEmailLocked(a.Email) != nil {
 		return ErrUniqueEmailConstraint
 	}
-	ctx := context.Background()
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{})
-	if err != nil {
-		return err
+	now := time.Now()
+	a.ID = s.store.nextAccountID
+	s.store.nextAccountID++
+	if a.CreatedAt.IsZero() {
+		a.CreatedAt = now
 	}
-	if _, err := tx.NewInsert().
-		Model(a).
-		Exec(ctx); err != nil {
-		tx.Rollback()
-		return err
-	}
-	p := &models.Profile{
+	a.UpdatedAt = now
+	s.store.accounts[a.ID] = cloneAccount(a)
+	s.store.profiles[a.ID] = &models.Profile{
+		ID:        s.store.nextProfileID,
 		AccountID: a.ID,
+		UpdatedAt: now,
+		Theme:     "default",
 	}
-	if _, err := tx.NewInsert().
-		Model(p).
-		Exec(ctx); err != nil {
-		tx.Rollback()
-
-		return err
-	}
-	tx.Commit()
-
+	s.store.nextProfileID++
 	return nil
 }
 
 // Get account by ID.
 func (s *AdmAccountStore) Get(id int) (*pwdless.Account, error) {
-	a := &pwdless.Account{ID: id}
-	err := s.db.NewSelect().
-		Model(a).
-		WherePK().
-		Scan(context.Background())
-	return a, err
+	s.store.mu.RLock()
+	defer s.store.mu.RUnlock()
+	a, ok := s.store.accounts[id]
+	if !ok {
+		return nil, sql.ErrNoRows
+	}
+	return cloneAccount(a), nil
 }
 
 // Update account.
 func (s *AdmAccountStore) Update(a *pwdless.Account) error {
-	_, err := s.db.NewUpdate().
-		Model(a).
-		WherePK().
-		Exec(context.Background())
-	return err
+	if err := a.Validate(); err != nil {
+		return err
+	}
+	s.store.mu.Lock()
+	defer s.store.mu.Unlock()
+	stored, ok := s.store.accounts[a.ID]
+	if !ok {
+		return sql.ErrNoRows
+	}
+	a.CreatedAt = stored.CreatedAt
+	a.UpdatedAt = time.Now()
+	a.Token = stored.Token
+	s.store.accounts[a.ID] = cloneAccount(a)
+	return nil
 }
 
 // Delete account.
 func (s *AdmAccountStore) Delete(a *pwdless.Account) error {
-	ctx := context.Background()
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{})
-	if err != nil {
-		return err
+	s.store.mu.Lock()
+	defer s.store.mu.Unlock()
+	if _, ok := s.store.accounts[a.ID]; !ok {
+		return sql.ErrNoRows
 	}
-	if _, err := tx.NewDelete().
-		Model((*jwt.Token)(nil)).
-		Where("account_id = ?", a.ID).
-		Exec(ctx); err != nil {
-		tx.Rollback()
-		return err
-	}
-	if _, err := tx.NewDelete().
-		Model((*models.Profile)(nil)).
-		Where("account_id = ?", a.ID).
-		Exec(ctx); err != nil {
-		tx.Rollback()
-		return err
-	}
-	if _, err := tx.NewDelete().
-		Model(a).
-		WherePK().
-		Exec(ctx); err != nil {
-		tx.Rollback()
-		return err
-	}
-	tx.Commit()
+	s.store.deleteAccountLocked(a.ID)
 	return nil
 }

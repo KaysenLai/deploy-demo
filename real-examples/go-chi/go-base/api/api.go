@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,36 +22,62 @@ import (
 	"github.com/go-chi/render"
 )
 
+type mockItem struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+type mockTask struct {
+	ID     int    `json:"id"`
+	Status string `json:"status"`
+}
+
+type mockSyncResponse struct {
+	Mock      string     `json:"mock"`
+	Mode      string     `json:"mode"`
+	Framework string     `json:"framework"`
+	Items     []mockItem `json:"items"`
+}
+
+type mockItemResponse struct {
+	Mock      string   `json:"mock"`
+	Mode      string   `json:"mode"`
+	Framework string   `json:"framework"`
+	Item      mockItem `json:"item"`
+}
+
+type mockAsyncResponse struct {
+	Mock      string   `json:"mock"`
+	Mode      string   `json:"mode"`
+	Framework string   `json:"framework"`
+	Task      mockTask `json:"task"`
+}
+
 // New configures application resources and routes.
 func New(enableCORS bool) (*chi.Mux, error) {
 	logger := logging.NewLogger()
 
-	db, err := database.DBConn()
-	if err != nil {
-		logger.WithField("module", "database").Error(err)
-		return nil, err
-	}
-
+	// Runtime stores are in-memory; no database or SMTP connection is made.
 	mailer, err := email.NewMailer()
 	if err != nil {
 		logger.WithField("module", "email").Error(err)
 		return nil, err
 	}
 
-	authStore := database.NewAuthStore(db)
+	authStore := database.NewAuthStore()
 	authResource, err := pwdless.NewResource(authStore, mailer)
 	if err != nil {
 		logger.WithField("module", "auth").Error(err)
 		return nil, err
 	}
 
-	adminAPI, err := admin.NewAPI(db)
+	adminAPI, err := admin.NewAPI()
 	if err != nil {
 		logger.WithField("module", "admin").Error(err)
 		return nil, err
 	}
 
-	appAPI, err := app.NewAPI(db)
+	appAPI, err := app.NewAPI()
 	if err != nil {
 		logger.WithField("module", "app").Error(err)
 		return nil, err
@@ -70,6 +97,10 @@ func New(enableCORS bool) (*chi.Mux, error) {
 		r.Use(corsConfig().Handler)
 	}
 
+	r.Get("/mock/sync", mockSyncHandler)
+	r.Get("/mock/async", mockAsyncHandler)
+	r.Get("/mock/items/{id}", mockItemHandler)
+
 	r.Mount("/auth", authResource.Router())
 	r.Group(func(r chi.Router) {
 		r.Use(authResource.TokenAuth.Verifier())
@@ -85,6 +116,52 @@ func New(enableCORS bool) (*chi.Mux, error) {
 	r.Get("/*", SPAHandler("public"))
 
 	return r, nil
+}
+
+func mockSyncHandler(w http.ResponseWriter, r *http.Request) {
+	items := []mockItem{
+		{ID: 1, Name: "mock-item-1"},
+		{ID: 2, Name: "mock-item-2"},
+		{ID: 3, Name: "mock-item-3"},
+	}
+	render.JSON(w, r, mockSyncResponse{
+		Mock:      "ok",
+		Mode:      "sync",
+		Framework: "chi",
+		Items:     items,
+	})
+}
+
+func mockAsyncHandler(w http.ResponseWriter, r *http.Request) {
+	// A buffered channel and a goroutine keep the async result local to each
+	// request, so concurrent requests never race on shared state.
+	result := make(chan mockTask, 1)
+	go func() {
+		result <- mockTask{ID: 1, Status: "done"}
+	}()
+	task := <-result
+
+	render.JSON(w, r, mockAsyncResponse{
+		Mock:      "ok",
+		Mode:      "async",
+		Framework: "chi",
+		Task:      task,
+	})
+}
+
+func mockItemHandler(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	if err != nil || id != 1 {
+		render.Status(r, http.StatusNotFound)
+		render.JSON(w, r, map[string]string{"error": "mock item not found"})
+		return
+	}
+	render.JSON(w, r, mockItemResponse{
+		Mock:      "ok",
+		Mode:      "sync",
+		Framework: "chi",
+		Item:      mockItem{ID: 1, Name: "mock-item-1"},
+	})
 }
 
 func corsConfig() *cors.Cors {

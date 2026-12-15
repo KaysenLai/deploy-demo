@@ -1,96 +1,120 @@
 package database
 
 import (
-	"context"
+	"database/sql"
 	"time"
 
 	"github.com/dhax/go-base/auth/jwt"
 	"github.com/dhax/go-base/auth/pwdless"
-	"github.com/uptrace/bun"
 )
 
-// AuthStore implements database operations for account pwdlessentication.
+// AuthStore implements in-memory operations for account authentication.
 type AuthStore struct {
-	db *bun.DB
+	store *memoryStore
 }
 
-// NewAuthStore return an AuthStore.
-func NewAuthStore(db *bun.DB) *AuthStore {
-	return &AuthStore{
-		db: db,
-	}
+// NewAuthStore returns an AuthStore backed by the in-memory store.
+func NewAuthStore() *AuthStore {
+	return &AuthStore{store: defaultMemoryStore}
 }
 
 // GetAccount returns an account by ID.
 func (s *AuthStore) GetAccount(id int) (*pwdless.Account, error) {
-	a := &pwdless.Account{ID: id}
-	err := s.db.NewSelect().
-		Model(a).
-		Where("id = ?", id).
-		Scan(context.Background())
-	return a, err
+	s.store.mu.RLock()
+	defer s.store.mu.RUnlock()
+	a, ok := s.store.accounts[id]
+	if !ok {
+		return nil, sql.ErrNoRows
+	}
+	c := cloneAccount(a)
+	c.Token = s.store.tokensForAccountLocked(id)
+	return c, nil
 }
 
 // GetAccountByEmail returns an account by email.
 func (s *AuthStore) GetAccountByEmail(e string) (*pwdless.Account, error) {
-	a := &pwdless.Account{Email: e}
-	err := s.db.NewSelect().
-		Model(a).
-		Column("id", "active", "email", "name").
-		Where("email = ?", e).
-		Scan(context.Background())
-	return a, err
+	s.store.mu.RLock()
+	defer s.store.mu.RUnlock()
+	a := s.store.findAccountByEmailLocked(e)
+	if a == nil {
+		return nil, sql.ErrNoRows
+	}
+	return cloneAccount(a), nil
 }
 
-// UpdateAccount upates account data related to pwdlessentication.
+// UpdateAccount updates account data related to authentication.
 func (s *AuthStore) UpdateAccount(a *pwdless.Account) error {
-	_, err := s.db.NewUpdate().
-		Model(a).
-		Column("last_login").
-		WherePK().
-		Exec(context.Background())
-	return err
+	s.store.mu.Lock()
+	defer s.store.mu.Unlock()
+	stored, ok := s.store.accounts[a.ID]
+	if !ok {
+		return sql.ErrNoRows
+	}
+	stored.LastLogin = a.LastLogin
+	stored.UpdatedAt = time.Now()
+	return nil
 }
 
-// GetToken returns refresh token by token identifier.
+// GetToken returns a refresh token by token value.
 func (s *AuthStore) GetToken(t string) (*jwt.Token, error) {
-	token := &jwt.Token{Token: t}
-	err := s.db.NewSelect().
-		Model(token).
-		Where("token = ?", t).
-		Scan(context.Background())
-	return token, err
+	s.store.mu.RLock()
+	defer s.store.mu.RUnlock()
+	token := s.store.findTokenByValueLocked(t)
+	if token == nil {
+		return nil, sql.ErrNoRows
+	}
+	return cloneToken(token), nil
 }
 
 // CreateOrUpdateToken creates or updates an existing refresh token.
 func (s *AuthStore) CreateOrUpdateToken(t *jwt.Token) error {
+	s.store.mu.Lock()
+	defer s.store.mu.Unlock()
+	now := time.Now()
 	if t.ID == 0 {
-		_, err := s.db.NewInsert().
-			Model(t).
-			Exec(context.Background())
-		return err
+		t.ID = s.store.nextTokenID
+		s.store.nextTokenID++
+		if t.CreatedAt.IsZero() {
+			t.CreatedAt = now
+		}
+		t.UpdatedAt = now
+		s.store.tokens[t.ID] = cloneToken(t)
+		return nil
 	}
-	_, err := s.db.NewUpdate().
-		Model(t).
-		WherePK().
-		Exec(context.Background())
-	return err
+	if _, ok := s.store.tokens[t.ID]; !ok {
+		return sql.ErrNoRows
+	}
+	t.UpdatedAt = now
+	s.store.tokens[t.ID] = cloneToken(t)
+	return nil
 }
 
 // DeleteToken deletes a refresh token.
 func (s *AuthStore) DeleteToken(t *jwt.Token) error {
-	_, err := s.db.NewDelete().
-		Model(t).
-		WherePK().
-		Exec(context.Background())
-	return err
+	s.store.mu.Lock()
+	defer s.store.mu.Unlock()
+	if t.ID != 0 {
+		delete(s.store.tokens, t.ID)
+		return nil
+	}
+	for id, token := range s.store.tokens {
+		if token.Token == t.Token {
+			delete(s.store.tokens, id)
+			break
+		}
+	}
+	return nil
 }
 
-// PurgeExpiredToken deletes expired refresh token.
+// PurgeExpiredToken deletes expired refresh tokens.
 func (s *AuthStore) PurgeExpiredToken() error {
-	_, err := s.db.NewDelete().
-		Model((*jwt.Token)(nil)).
-		Where("expiry < ?", time.Now()).
-		Exec(context.Background())
-	return err
+	s.store.mu.Lock()
+	defer s.store.mu.Unlock()
+	now := time.Now()
+	for id, token := range s.store.tokens {
+		if token.Expiry.Before(now) {
+			delete(s.store.tokens, id)
+		}
+	}
+	return nil
 }

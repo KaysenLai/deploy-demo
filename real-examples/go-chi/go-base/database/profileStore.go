@@ -1,47 +1,56 @@
 package database
 
 import (
-	"context"
 	"database/sql"
+	"time"
 
 	"github.com/dhax/go-base/models"
-	"github.com/uptrace/bun"
 )
 
-// ProfileStore implements database operations for profile management.
+// ProfileStore implements in-memory operations for profile management.
 type ProfileStore struct {
-	db *bun.DB
+	store *memoryStore
 }
 
-// NewProfileStore returns a ProfileStore implementation.
-func NewProfileStore(db *bun.DB) *ProfileStore {
-	return &ProfileStore{
-		db: db,
-	}
+// NewProfileStore returns a ProfileStore backed by the in-memory store.
+func NewProfileStore() *ProfileStore {
+	return &ProfileStore{store: defaultMemoryStore}
 }
 
-// Get gets an profile by account ID.
+// Get gets a profile by account ID.
 func (s *ProfileStore) Get(accountID int) (*models.Profile, error) {
-	p := &models.Profile{AccountID: accountID}
-	err := s.db.NewSelect().
-		Model(p).
-		Where("account_id = ?", accountID).
-		Scan(context.Background())
-
-	if err == sql.ErrNoRows {
-		_, err = s.db.NewInsert().
-			Model(p).
-			Exec(context.Background())
+	s.store.mu.Lock()
+	defer s.store.mu.Unlock()
+	for _, p := range s.store.profiles {
+		if p.AccountID == accountID {
+			return cloneProfile(p), nil
+		}
 	}
-
-	return p, err
+	p := &models.Profile{
+		ID:        s.store.nextProfileID,
+		AccountID: accountID,
+		UpdatedAt: time.Now(),
+		Theme:     "default",
+	}
+	s.store.nextProfileID++
+	s.store.profiles[p.ID] = cloneProfile(p)
+	return p, nil
 }
 
-// Update updates profile.
+// Update updates a profile.
 func (s *ProfileStore) Update(p *models.Profile) error {
-	_, err := s.db.NewUpdate().
-		Model(p).
-		WherePK().
-		Exec(context.Background())
-	return err
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	s.store.mu.Lock()
+	defer s.store.mu.Unlock()
+	for id, stored := range s.store.profiles {
+		if stored.AccountID == p.AccountID {
+			p.ID = id
+			p.UpdatedAt = time.Now()
+			s.store.profiles[id] = cloneProfile(p)
+			return nil
+		}
+	}
+	return sql.ErrNoRows
 }

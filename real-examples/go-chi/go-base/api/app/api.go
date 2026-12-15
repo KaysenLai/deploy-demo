@@ -6,7 +6,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/sirupsen/logrus"
-	"github.com/uptrace/bun"
 
 	"github.com/dhax/go-base/database"
 	"github.com/dhax/go-base/logging"
@@ -26,11 +25,11 @@ type API struct {
 }
 
 // NewAPI configures and returns application API.
-func NewAPI(db *bun.DB) (*API, error) {
-	accountStore := database.NewAccountStore(db)
+func NewAPI() (*API, error) {
+	accountStore := database.NewAccountStore()
 	account := NewAccountResource(accountStore)
 
-	profileStore := database.NewProfileStore(db)
+	profileStore := database.NewProfileStore()
 	profile := NewProfileResource(profileStore)
 
 	api := &API{

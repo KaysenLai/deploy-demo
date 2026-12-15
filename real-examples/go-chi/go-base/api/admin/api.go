@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"github.com/sirupsen/logrus"
-	"github.com/uptrace/bun"
 
 	"github.com/go-chi/chi/v5"
 
@@ -30,8 +29,8 @@ type API struct {
 }
 
 // NewAPI configures and returns admin application API.
-func NewAPI(db *bun.DB) (*API, error) {
-	accountStore := database.NewAdmAccountStore(db)
+func NewAPI() (*API, error) {
+	accountStore := database.NewAdmAccountStore()
 	accounts := NewAccountResource(accountStore)
 
 	api := &API{
