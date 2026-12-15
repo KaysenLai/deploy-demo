@@ -1,7 +1,5 @@
-# Runtime dependencies for bottle-vue-kickstart (from Pipfile: bottle, bottle-sqlalchemy,
-# Jinja2, MarkupSafe, SQLAlchemy). Pinned to versions verified on Python 3.12.
+# Runtime dependencies for bottle-vue-kickstart (in-memory store, no database).
+# Pinned to versions verified on Python 3.12.
 bottle==0.13.5
-bottle-sqlalchemy==0.4.3
 Jinja2==3.1.6
 MarkupSafe==3.0.4
-SQLAlchemy==2.0.59

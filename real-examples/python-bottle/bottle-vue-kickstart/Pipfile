@@ -5,10 +5,8 @@ name = "pypi"
 
 [packages]
 bottle = "*"
-bottle-sqlalchemy = "*"
 "Jinja2" = "*"
 MarkupSafe = "*"
-SQLAlchemy = "*"
 
 [dev-packages]
 autopep8 = "*"

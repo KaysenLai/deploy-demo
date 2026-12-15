@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Local runner for bottle-vue-kickstart.
-# Creates a Python 3.12 virtualenv with uv, installs dependencies, seeds the
-# SQLite database on first run and serves the Bottle app on 0.0.0.0:$PORT.
-# The front-end bundle (static/css/style.min.css, static/js/script.min.js) is a
-# webpack build artifact and is intentionally NOT built here.
+# Creates a Python 3.12 virtualenv with uv, installs dependencies and serves
+# the Bottle app on 0.0.0.0:$PORT. No database or external service is needed:
+# articles live in process memory. The front-end bundle
+# (static/css/style.min.css, static/js/script.min.js) is a webpack build
+# artifact and is intentionally NOT built here.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -16,13 +17,10 @@ if ! command -v uv >/dev/null 2>&1; then
   exit 1
 fi
 
-uv venv --python 3.12 .venv
+if [ ! -x .venv/bin/python ]; then
+  uv venv --python 3.12 .venv
+fi
 uv pip install --python .venv/bin/python -r requirements.txt
 
-if [ ! -f articles.db ]; then
-  echo "Seeding SQLite database articles.db"
-  .venv/bin/python _devtools/install_init_database.py
-fi
-
-echo "Starting Bottle app on ${HOST}:${PORT}"
+echo "Starting Bottle app on ${HOST}:${PORT} (in-memory store, no database)"
 exec env HOST="${HOST}" PORT="${PORT}" .venv/bin/python run.py

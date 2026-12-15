@@ -97,3 +97,13 @@ HOST=0.0.0.0 PORT=8107 .venv/bin/python run.py
 - `README.md` 与 `Pipfile` 记录的 Bottle 版本为 0.12.16，本项目实际验证使用 0.13.5；`Pipfile.lock` 未使用。
 - 采用 Bottle 内置 WSGI 开发服务器（`server='auto'`，实际为 wsgiref），单线程，不适合压测或生产。
 - `run.py` 直接以 `sqlite:///` 连接，未处理并发写；如需多线程服务器（如 Cheroot/Waitress）应补充 `check_same_thread` 或连接池配置。
+
+## Mock 接口与去依赖说明（补充）
+
+- **移除的数据库/外部依赖**：删除 `bottle-sqlalchemy`、`SQLAlchemy`、SQLite 连接与 `articles.db`，删除 `_devtools/install_init_database.py` 及 `Pipfile.lock`；`requirements.txt` 仅保留 `bottle`、`Jinja2`、`MarkupSafe`，`Pipfile` 同步移除 DB 依赖。`run-local.sh` 不再初始化/播种数据库，overlay `esa.jsonc` 移除了 `buildCommand`（`python _devtools/install_init_database.py`），仅保留 `pip install -r requirements.txt` 与 `entrypoint: run.py`。文章数据改为 `run.py` 进程内 `ARTICLES` 列表（3 条原始示例 Hint），`/api/articles/` 返回同样 JSON 结构。
+- **Mock 接口**（`run.py`，公开 GET，无中间件/认证）：
+  - `GET /mock/sync`：Bottle 原生同步 route `/mock/sync`，返回 `{"mock":"ok","mode":"sync","framework":"bottle","items":[{"id":1,"name":"mock-item-1"},{"id":2,"name":"mock-item-2"},{"id":3,"name":"mock-item-3"}]}`。
+  - `GET /mock/async`：Bottle 为 WSGI 框架无原生 async 路由，使用 `concurrent.futures.ThreadPoolExecutor` 提交任务并通过 `Future.result()` 取回结果，实现异步语义，返回 `{"mock":"ok","mode":"async","framework":"bottle","task":{"id":1,"status":"done"}}`。
+  - `GET /mock/items/1`：原生路径参数路由 `/mock/items/<item_id:int>`，返回 `{"mock":"ok","mode":"sync","framework":"bottle","item":{"id":1,"name":"mock-item-1"}}`；不存在的 id（如 `/mock/items/9`）返回 404。
+- **运行期环境变量**：仅 `PORT`（默认 8107）、`HOST`（默认 0.0.0.0）、`DEBUG`（可选）；无需 `DATABASE_URL` 等任何 DB/外部服务变量。
+- **验证方式**（本机临时 venv，端口 8380）：`python -m py_compile run.py`、`bash -n run-local.sh` 通过；`PORT=8380 python run.py` 后 curl 验证：`/` → 200 `text/html`，`/api/articles/` → 200 `application/json`（3 条 Hint），`/mock/sync`、`/mock/async`、`/mock/items/1` → 200 `application/json` 且 JSON 字段与上一致，`/mock/items/9` → 404；验证后已 kill 进程，端口无监听。

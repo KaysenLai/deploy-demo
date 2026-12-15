@@ -23,7 +23,7 @@
     <div class="hero-body">
       <div class="container">
         <div v-if="result">
-          <h3 class="title">Hints from SQLite Database (Vue.js + Axios)</h3>
+          <h3 class="title">Hints from In-Memory Store (Vue.js + Axios)</h3>
           <div class="articles">
             <div class="columns is-desktop">
               <div class="column" v-for="article in result.data">
@@ -38,8 +38,8 @@
           </div>
         </div>
         <div v-else>
-          <h3 class="title">Uh-Oh.. I didn't find any objects in the Database!</h3>
-          <p>Please run <code>$ python install.py</code> from project dir.</p>
+          <h3 class="title">Uh-Oh.. I didn't find any objects in the in-memory store!</h3>
+          <p>Check that <code>GET /api/articles/</code> returns the seeded articles.</p>
         </div>
       </div>
     </div>

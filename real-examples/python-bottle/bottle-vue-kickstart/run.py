@@ -1,16 +1,12 @@
 # Import Python packages
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor
 
 # Import Bottle
 import bottle
 from bottle import jinja2_template as template
 from bottle import response, run, static_file
-# Import Bottle Extensions
-from bottle_sqlalchemy import SQLAlchemyPlugin
-# Import SQLAlchemy
-from sqlalchemy import Column, Integer, String, Text, create_engine
-from sqlalchemy.ext.declarative import declarative_base
 
 # Define dirs
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -20,40 +16,53 @@ STATIC_DIR = os.path.join(BASE_DIR, 'static')
 bottle.TEMPLATE_PATH.insert(0, os.path.join(BASE_DIR, 'templates'))
 bottle.debug(os.environ.get('DEBUG') == '1')  # Enabled only when DEBUG=1
 
-# SQLite Database config
-Base = declarative_base()
-db_engine = create_engine('sqlite:///' + os.path.join(BASE_DIR, 'articles.db'))
+# In-memory articles store (no database / external service required)
+ARTICLES = [
+    {
+        'title': 'Hint #1',
+        'description': 'Focus on your web application!',
+    },
+    {
+        'title': 'Hint #2',
+        'description': 'Just write code. This kickstart kit helps you!',
+    },
+    {
+        'title': 'Hint #3',
+        'description': 'Do not forget to press Star & Watch on GitHub!',
+    },
+]
+
+MOCK_FRAMEWORK = 'bottle'
+MOCK_ITEMS = [
+    {'id': 1, 'name': 'mock-item-1'},
+    {'id': 2, 'name': 'mock-item-2'},
+    {'id': 3, 'name': 'mock-item-3'},
+]
+
+# Bottle is a WSGI framework without native async routes; async semantics are
+# implemented with a thread pool (concurrent.futures.Future) so the work runs
+# in a separate worker thread instead of blocking the request handler body.
+_ASYNC_EXECUTOR = ThreadPoolExecutor(max_workers=4)
+
+
+def _json_response(payload):
+    response.headers['Content-Type'] = 'application/json'
+    return json.dumps(payload, ensure_ascii=False)
+
 
 # Starting App
 app = bottle.default_app()
 
-# Install Bottle plugins
-app.install(SQLAlchemyPlugin(db_engine, keyword='sqlite_db'))
 
-
-# Articles Database class
-class ArticlesDB(Base):
-    __tablename__ = 'articles'
-    id = Column(Integer, primary_key=True)
-    title = Column(String(255), nullable=False)
-    description = Column(Text())
-
-
-# API routes
+# Articles API routes
 @app.get('/api/articles/')
-def get_all_articles(sqlite_db):
-    """Get all Articles from Database"""
-    articles = []
-    articles_query = sqlite_db.query(ArticlesDB).all()
-
-    for i in articles_query:
-        articles.append({
-            'title': i.title,
-            'description': i.description
-        })
-
-    response.headers['Content-Type'] = 'application/json'
-    return json.dumps({'data': articles})
+def get_all_articles():
+    """Get all Articles from the in-memory store"""
+    articles = [
+        {'title': article['title'], 'description': article['description']}
+        for article in ARTICLES
+    ]
+    return _json_response({'data': articles})
 
 
 # Index page route
@@ -68,6 +77,49 @@ def show_index():
 def get_static_files(filename):
     """Get Static files"""
     return static_file(filename, root=STATIC_DIR)
+
+
+# Mock routes (public GET, no database / external service)
+@app.get('/mock/sync')
+def mock_sync():
+    """Synchronous mock endpoint using Bottle's native sync route."""
+    return _json_response({
+        'mock': 'ok',
+        'mode': 'sync',
+        'framework': MOCK_FRAMEWORK,
+        'items': MOCK_ITEMS,
+    })
+
+
+def _run_mock_async_task():
+    return {'id': 1, 'status': 'done'}
+
+
+@app.get('/mock/async')
+def mock_async():
+    """Async-semantics mock endpoint via ThreadPoolExecutor/Future."""
+    future = _ASYNC_EXECUTOR.submit(_run_mock_async_task)
+    task = future.result()
+    return _json_response({
+        'mock': 'ok',
+        'mode': 'async',
+        'framework': MOCK_FRAMEWORK,
+        'task': task,
+    })
+
+
+@app.get('/mock/items/<item_id:int>')
+def mock_item(item_id):
+    """Mock item lookup by native Bottle path parameter."""
+    for item in MOCK_ITEMS:
+        if item['id'] == item_id:
+            return _json_response({
+                'mock': 'ok',
+                'mode': 'sync',
+                'framework': MOCK_FRAMEWORK,
+                'item': item,
+            })
+    raise bottle.HTTPError(404, 'Mock item not found')
 
 
 # Run server
