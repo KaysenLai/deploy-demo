@@ -1,0 +1,7 @@
+{
+  "framework": "go",
+  "regionFunction": {
+    "entrypoint": "main.go",
+    "includeFiles": ["resources/views/**", "public/**"]
+  }
+}
