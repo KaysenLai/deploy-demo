@@ -1,0 +1,6 @@
+{
+  "framework": "go",
+  "regionFunction": {
+    "entrypoint": "src/main.go"
+  }
+}
