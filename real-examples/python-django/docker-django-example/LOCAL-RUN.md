@@ -154,3 +154,12 @@ Starting docker-django-example on http://127.0.0.1:8119/ (python 3.13.14)
 - 未验证 admin 登录后的写操作、`/__debug__/`（已关闭）；未运行上游 `tests.py`（`up.tests.test_up_databases` 依赖 Redis，预期失败）。
 - `from distutils.util import strtobool` 依赖 `setuptools` 的兼容层（上游 `pyproject.toml` 已锁定 `setuptools==84.2.1`），若未来移除 setuptools 需改写该导入。
 - `DEBUG=true`、占位 `SECRET_KEY`、SQLite、LocMemCache、无 manifest 静态均只适合本地演示；生产仍应按上游 `.env.example` / `Dockerfile` / `compose.yaml` 使用 PostgreSQL、Redis、manifest 存储与 gunicorn。
+
+## Mock 接口与去依赖说明
+
+- 移除的 DB/外部依赖：原 PostgreSQL/SQLite 切换逻辑全部移除，`DATABASES` 固定为 `django.db.backends.dummy`；CACHES 固定为 LocMemCache，删除 `REDIS_URL`/`CELERY_*` 配置与 `config/celery.py`（`config/__init__.py` 不再导入 Celery）；`/up/views.py` 移除 Redis 客户端与数据库连接检查（`/up/databases` 直接返回 200 `ok`）；会话/消息走签名 Cookie，邮件走 console backend（无 SMTP）；移除 `django-debug-toolbar` 的运行期接入。`run-local.sh` 不再执行 `migrate`，`.env.example` 已移除 PostgreSQL/Redis/Celery 连接串。ESA overlay 的 `src/config/esa_settings.py` 仅保留 `ALLOWED_HOSTS=["*"]`，`esa.jsonc` buildCommand 仅保留 `collectstatic`。
+- 新增公开 GET mock 接口（`src/config/mock_views.py`，路由注册在 `src/config/urls.py`，无需登录、不查数据库）：
+  - `GET /mock/sync`：同步函数视图 `def mock_sync(request)` + `JsonResponse`，返回 `{"mock":"ok","mode":"sync","framework":"django","items":[...]}`。
+  - `GET /mock/async`：Django 原生异步视图 `async def mock_async(request)`（`await asyncio.sleep(0)`）+ `JsonResponse`，返回 `{"mock":"ok","mode":"async","framework":"django","task":{"id":1,"status":"done"}}`。
+  - `GET /mock/items/1`：路径参数路由 `/mock/items/<int:pk>`，同步函数视图 `def mock_item(request, pk)`，返回 `{"mock":"ok","mode":"sync","framework":"django","item":{"id":1,"name":"mock-item-1"}}`；未知 id（如 `/mock/items/9`）返回 404 JSON。
+- 验证方式：本地 `./run-local.sh`（无需任何 DB/Redis 环境变量，仅可选 `PORT`）或 `cd src && python manage.py runserver 0.0.0.0:8351`（先 `collectstatic`），然后 `curl /mock/sync`、`/mock/async`、`/mock/items/1`、`/`、`/up/`、`/admin/login/`、`/no-such-page`。运行时仅需可选的 `SECRET_KEY` 占位值、`DEBUG`、`ALLOWED_HOSTS`、`STATIC_ROOT` 与端口，不再需要 `USE_SQLITE`/`SQLITE_DB_PATH`/`USE_LOCMEM_CACHE`/`REDIS_URL`/`POSTGRES_*` 等连接变量。

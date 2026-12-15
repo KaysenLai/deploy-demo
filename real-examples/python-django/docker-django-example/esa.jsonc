@@ -1,0 +1,4 @@
+{
+  "framework": "django",
+  "buildCommand": "cd src && STATIC_ROOT=\"$PWD/../public_collected\" python manage.py collectstatic --noinput"
+}

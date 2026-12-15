@@ -11,8 +11,6 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 import os
-import socket
-import sys
 from pathlib import Path
 
 from distutils.util import strtobool
@@ -21,12 +19,10 @@ from distutils.util import strtobool
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ["SECRET_KEY"]
+SECRET_KEY = os.getenv("SECRET_KEY", "local-dev-secret-not-for-production")
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = bool(strtobool(os.getenv("DEBUG", "false")))
-
-TESTING = "test" in sys.argv
 
 # https://docs.djangoproject.com/en/6.1/ref/settings/#std:setting-ALLOWED_HOSTS
 allowed_hosts = os.getenv("ALLOWED_HOSTS", ".localhost,127.0.0.1,[::1]")
@@ -53,15 +49,6 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
-
-ENABLE_DEBUG_TOOLBAR = bool(strtobool(os.getenv("ENABLE_DEBUG_TOOLBAR", "true")))
-
-if not TESTING and ENABLE_DEBUG_TOOLBAR:
-    INSTALLED_APPS = [*INSTALLED_APPS, "debug_toolbar"]
-    MIDDLEWARE = [
-        "debug_toolbar.middleware.DebugToolbarMiddleware",
-        *MIDDLEWARE,
-    ]
 
 ROOT_URLCONF = "config.urls"
 
@@ -94,26 +81,13 @@ WSGI_APPLICATION = "config.wsgi.application"
 
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
-if os.getenv("USE_SQLITE", "false").lower() in ("1", "true", "yes"):
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.sqlite3",
-            "NAME": os.getenv(
-                "SQLITE_DB_PATH", os.path.join(BASE_DIR, "..", "db.sqlite3")
-            ),
-        }
+# No database is used at runtime; pages use in-memory/template data.
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.dummy",
+        "NAME": "",
     }
-else:
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": os.getenv("POSTGRES_DB", "hello"),
-            "USER": os.getenv("POSTGRES_USER", "hello"),
-            "PASSWORD": os.getenv("POSTGRES_PASSWORD", "password"),
-            "HOST": os.getenv("POSTGRES_HOST", "postgres"),
-            "PORT": os.getenv("POSTGRES_PORT", "5432"),
-        }
-    }
+}
 
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
@@ -135,41 +109,30 @@ AUTH_PASSWORD_VALIDATORS = [
 # Sessions
 # https://docs.djangoproject.com/en/6.1/ref/settings/#sessions
 SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
-
-# Redis
-REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
+MESSAGE_STORAGE = "django.contrib.messages.storage.cookie.CookieStorage"
 
 # Caching
 # https://docs.djangoproject.com/en/6.1/topics/cache/
-if os.getenv("USE_LOCMEM_CACHE", "false").lower() in ("1", "true", "yes"):
-    CACHES = {
-        "default": {
-            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-            "LOCATION": "local",
-        }
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "local",
     }
-else:
-    CACHES = {
-        "default": {
-            "BACKEND": "django.core.cache.backends.redis.RedisCache",
-            "LOCATION": REDIS_URL,
-        }
-    }
+}
 
-# Celery
-# https://docs.celeryproject.org/en/stable/userguide/configuration.html
-CELERY_BROKER_URL = REDIS_URL
-CELERY_RESULT_BACKEND = REDIS_URL
-CELERY_WORKER_LOG_LEVEL = os.getenv("CELERY_WORKER_LOG_LEVEL", "info")
+# Email (console only, no SMTP)
+MAILERS = {
+    "default": {
+        "BACKEND": "django.core.mail.backends.console.EmailBackend",
+    },
+}
 
 # Storages
 # https://docs.djangoproject.com/en/6.1/ref/settings/#storages
+# Plain StaticFilesStorage: does not require a staticfiles manifest.
 STORAGES = {
     "staticfiles": {
-        "BACKEND": os.getenv(
-            "STATICFILES_STORAGE_BACKEND",
-            "whitenoise.storage.CompressedManifestStaticFilesStorage",
-        ),
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
     },
 }
 
@@ -180,7 +143,7 @@ STATICFILES_DIRS = [
     d
     for d in os.getenv(
         "STATICFILES_DIRS",
-        "/public," + os.path.join(BASE_DIR, "..", "public"),
+        os.path.join(BASE_DIR, "..", "public"),
     ).split(",")
     if d
 ]
@@ -193,15 +156,3 @@ TIME_ZONE = "UTC"
 USE_I18N = True
 USE_L10N = True
 USE_TZ = True
-
-# Django Debug Toolbar
-# https://django-debug-toolbar.readthedocs.io/
-if DEBUG and ENABLE_DEBUG_TOOLBAR:
-    # We need to configure an IP address to allow connections from, but in
-    # Docker we can't use 127.0.0.1 since this runs in a container but we want
-    # to access the toolbar from our browser outside of the container.
-    hostname, _, ips = socket.gethostbyname_ex(socket.gethostname())
-    INTERNAL_IPS = [ip[: ip.rfind(".")] + ".1" for ip in ips] + [
-        "127.0.0.1",
-        "10.0.2.2",
-    ]

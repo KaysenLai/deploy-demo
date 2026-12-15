@@ -15,17 +15,19 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 
-from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
 
+from . import mock_views
+
 urlpatterns = [
+    path("mock/sync", mock_views.mock_sync, name="mock-sync"),
+    path("mock/sync/", mock_views.mock_sync),
+    path("mock/async", mock_views.mock_async, name="mock-async"),
+    path("mock/async/", mock_views.mock_async),
+    path("mock/items/<int:pk>", mock_views.mock_item, name="mock-item"),
+    path("mock/items/<int:pk>/", mock_views.mock_item),
     path("up/", include("up.urls")),
     path("", include("pages.urls")),
     path("admin/", admin.site.urls),
 ]
-if not settings.TESTING and settings.ENABLE_DEBUG_TOOLBAR:
-    urlpatterns = [
-        *urlpatterns,
-        path("__debug__/", include("debug_toolbar.urls")),
-    ]
