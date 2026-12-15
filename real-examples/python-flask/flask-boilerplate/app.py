@@ -2,15 +2,12 @@
 # Imports
 #----------------------------------------------------------------------------#
 
-from flask import Flask, Response, render_template, request, stream_with_context
-# from flask.ext.sqlalchemy import SQLAlchemy
+from flask import Flask, Response, jsonify, render_template, request, stream_with_context
 import json
 import logging
 from logging import Formatter, FileHandler
 from forms import *
-from datetime import datetime, timezone
 import os
-import sqlite3
 import time
 
 #----------------------------------------------------------------------------#
@@ -18,15 +15,9 @@ import time
 #----------------------------------------------------------------------------#
 
 app = Flask(__name__)
+app.json.sort_keys = False
+app.json.compact = True
 app.config.from_object('config')
-#db = SQLAlchemy(app)
-
-# Automatically tear down SQLAlchemy.
-'''
-@app.teardown_request
-def shutdown_session(exception=None):
-    db_session.remove()
-'''
 
 # Login required decorator.
 '''
@@ -105,131 +96,57 @@ def stream():
 
 
 # --------------------------------------------------------------------------- #
-# Item CRUD API (SQLite in a writable path; /code is read-only on ESA).
+# Mock endpoints (no database, public GET, synchronous and async views).
 # --------------------------------------------------------------------------- #
 
-DATABASE_PATH = os.environ.get('DATABASE_PATH', '/tmp/flask-boilerplate.db')
+MOCK_ITEMS = [
+    {'id': 1, 'name': 'mock-item-1'},
+    {'id': 2, 'name': 'mock-item-2'},
+    {'id': 3, 'name': 'mock-item-3'},
+]
 
 
-def _connect():
-    conn = sqlite3.connect(DATABASE_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+@app.get('/mock/sync')
+def mock_sync():
+    """Synchronous mock view."""
+    return jsonify({
+        'mock': 'ok',
+        'mode': 'sync',
+        'framework': 'flask',
+        'items': MOCK_ITEMS,
+    })
 
 
-def _init_db():
-    with _connect() as conn:
-        conn.execute(
-            'CREATE TABLE IF NOT EXISTS items ('
-            'id INTEGER PRIMARY KEY AUTOINCREMENT, '
-            'name TEXT NOT NULL, '
-            'description TEXT NOT NULL DEFAULT \'\', '
-            'created_at TEXT NOT NULL, '
-            'updated_at TEXT NOT NULL)'
-        )
+@app.get('/mock/async')
+async def mock_async():
+    """Flask 3 native async mock view (requires asgiref)."""
+    return jsonify({
+        'mock': 'ok',
+        'mode': 'async',
+        'framework': 'flask',
+        'task': {'id': 1, 'status': 'done'},
+    })
 
 
-def _now():
-    return datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+@app.get('/mock/items/<int:item_id>')
+def mock_item(item_id):
+    """Synchronous mock view with a path parameter."""
+    item = next((item for item in MOCK_ITEMS if item['id'] == item_id), None)
+    if item is None:
+        return jsonify({'mock': 'ok', 'error': 'not found'}), 404
+    return jsonify({
+        'mock': 'ok',
+        'mode': 'sync',
+        'framework': 'flask',
+        'item': item,
+    })
 
-
-def _serialize(row):
-    return {
-        'id': row['id'],
-        'name': row['name'],
-        'description': row['description'],
-        'created_at': row['created_at'],
-        'updated_at': row['updated_at'],
-    }
-
-
-def _json_body():
-    data = request.get_json(silent=True)
-    return data if isinstance(data, dict) else None
-
-
-_init_db()
-
-
-@app.route('/api/items', methods=['GET'])
-def list_items():
-    with _connect() as conn:
-        rows = conn.execute('SELECT * FROM items ORDER BY id').fetchall()
-    items = [_serialize(row) for row in rows]
-    return {'items': items, 'total': len(items)}
-
-
-@app.route('/api/items', methods=['POST'])
-def create_item():
-    data = _json_body()
-    if data is None:
-        return {'error': 'request body must be a JSON object'}, 400
-    name = data.get('name')
-    description = data.get('description', '')
-    if not isinstance(name, str) or not name.strip():
-        return {'error': 'name is required and must be a non-empty string'}, 400
-    if len(name.strip()) > 100:
-        return {'error': 'name must be at most 100 characters'}, 400
-    if not isinstance(description, str) or len(description) > 500:
-        return {'error': 'description must be a string of at most 500 characters'}, 400
-    now = _now()
-    with _connect() as conn:
-        cursor = conn.execute(
-            'INSERT INTO items (name, description, created_at, updated_at) VALUES (?, ?, ?, ?)',
-            (name.strip(), description, now, now),
-        )
-        row = conn.execute('SELECT * FROM items WHERE id = ?', (cursor.lastrowid,)).fetchone()
-    return _serialize(row), 201
-
-
-@app.route('/api/items/<int:item_id>', methods=['GET'])
-def get_item(item_id):
-    with _connect() as conn:
-        row = conn.execute('SELECT * FROM items WHERE id = ?', (item_id,)).fetchone()
-    if row is None:
-        return {'error': 'item not found'}, 404
-    return _serialize(row)
-
-
-@app.route('/api/items/<int:item_id>', methods=['PUT'])
-def update_item(item_id):
-    data = _json_body()
-    if data is None:
-        return {'error': 'request body must be a JSON object'}, 400
-    with _connect() as conn:
-        row = conn.execute('SELECT * FROM items WHERE id = ?', (item_id,)).fetchone()
-        if row is None:
-            return {'error': 'item not found'}, 404
-        name = data.get('name', row['name'])
-        description = data.get('description', row['description'])
-        if not isinstance(name, str) or not name.strip():
-            return {'error': 'name is required and must be a non-empty string'}, 400
-        if len(name.strip()) > 100:
-            return {'error': 'name must be at most 100 characters'}, 400
-        if not isinstance(description, str) or len(description) > 500:
-            return {'error': 'description must be a string of at most 500 characters'}, 400
-        conn.execute(
-            'UPDATE items SET name = ?, description = ?, updated_at = ? WHERE id = ?',
-            (name.strip(), description, _now(), item_id),
-        )
-        row = conn.execute('SELECT * FROM items WHERE id = ?', (item_id,)).fetchone()
-    return _serialize(row)
-
-
-@app.route('/api/items/<int:item_id>', methods=['DELETE'])
-def delete_item(item_id):
-    with _connect() as conn:
-        cursor = conn.execute('DELETE FROM items WHERE id = ?', (item_id,))
-    if cursor.rowcount == 0:
-        return {'error': 'item not found'}, 404
-    return '', 204
 
 # Error handlers.
 
 
 @app.errorhandler(500)
 def internal_error(error):
-    #db_session.rollback()
     return render_template('errors/500.html'), 500
 
 
@@ -251,13 +168,6 @@ if not app.debug:
 # Launch.
 #----------------------------------------------------------------------------#
 
-# Default port:
 if __name__ == '__main__':
-    app.run()
-
-# Or specify port manually:
-'''
-if __name__ == '__main__':
-    port = int(os.environ.get('PORT', 5000))
+    port = int(os.environ.get('PORT', 3000))
     app.run(host='0.0.0.0', port=port)
-'''

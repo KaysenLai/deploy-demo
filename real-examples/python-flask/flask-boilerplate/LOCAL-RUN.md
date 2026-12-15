@@ -128,3 +128,12 @@ curl http://127.0.0.1:8102/static/esa-static.txt
 - 表单只做字段校验（GET 渲染），POST 提交在模板中被 `disabled` 的提交按钮阻挡，上游也未实现登录/注册的写入逻辑。
 - `models.py` 使用 `sqlalchemy.ext.declarative.declarative_base`（SQLAlchemy 2.0 已弃用，计划在 2.1 移除），升级到 SQLAlchemy 2.1 前需要改为 `sqlalchemy.orm.declarative_base`。
 - 固定旧版 Flask 生态（Flask 3.1.x）而非最新版，仅为保证与本仓储存代码兼容；如需升级 WTForms/Flask 大版本需回归表单页。
+
+## Mock 接口与去依赖说明
+
+- 已移除的数据库/外部依赖连接：`models.py` 不再创建 SQLAlchemy `engine`/`scoped_session`/建表（仅保留无依赖说明），`config.py` 移除 `SQLALCHEMY_DATABASE_URI`，删除遗留运行时文件 `database.db`；`app.py` 移除 `sqlite3` 连接与 `/api/items` SQLite CRUD 及导入时 `_init_db()`；`requirements.txt` 移除 `Flask-SQLAlchemy`/`SQLAlchemy` 并新增 `asgiref==3.13.0`；`run-local.sh` 不再执行 `import models` 建库，成为零外部依赖启动（仅 `PORT`/`HOST`）。
+- Mock 接口（实现于 `app.py`，Flask 原生 `@app.get` 路由，公开 GET，不受登录/CSRF 拦截，依赖 `asgiref` 支持 Flask 3 原生异步视图）：
+  - `GET /mock/sync` → 200 `application/json`，同步视图 `def mock_sync()`，返回 `{"mock":"ok","mode":"sync","framework":"flask","items":[{"id":1,"name":"mock-item-1"},{"id":2,"name":"mock-item-2"},{"id":3,"name":"mock-item-3"}]}`。
+  - `GET /mock/async` → 200 `application/json`，异步视图 `async def mock_async()`（Flask 3 原生 `async def`），返回 `{"mock":"ok","mode":"async","framework":"flask","task":{"id":1,"status":"done"}}`。
+  - `GET /mock/items/<int:item_id>` → 同步视图 `def mock_item(item_id)`，`/mock/items/1` 返回 200 `{"mock":"ok","mode":"sync","framework":"flask","item":{"id":1,"name":"mock-item-1"}}`，`/mock/items/9` 返回 404 JSON。
+- 验证方式：在现有 `.venv`（Python 3.12）安装 `asgiref==3.13.0` 后执行 `.venv/bin/python -m flask --app app run --host 0.0.0.0 --port 8362 --no-reload`；实测 `/` 200 `text/html`、`/login` 200、`/static/esa-static.txt` 200 且含 `flask-boilerplate static ok`、`/nope-404` 404；`/stream?chunks=5&delay_ms=250` 返回 200 `text/event-stream`，5 条 `data:` 事件（含 `data: {"index":5,"total":5}`），首块约 1ms、总耗时约 1.03s；三个 mock 接口 200/200/200 且 `/mock/items/9` 为 404；启动后未生成 `database.db`。`app.py` 直接运行时监听 `PORT`（默认 `3000`）并绑定 `0.0.0.0`。

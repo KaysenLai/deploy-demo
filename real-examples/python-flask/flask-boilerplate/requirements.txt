@@ -1,8 +1,8 @@
 # 本地运行版本：上游 requirements.txt 未锁定版本且包含 Fabric 等部署工具，
 # 无法在 CPython 3.12 上直接安装，因此改为锁定运行所需的运行期依赖。
+# 已移除数据库相关依赖（Flask-SQLAlchemy / SQLAlchemy），新增 asgiref 以支持 Flask 3 异步视图。
 # 上游原文见 requirements.upstream.txt。
 Flask==3.1.2
-Flask-SQLAlchemy==3.1.1
 Flask-WTF==1.2.2
 WTForms==3.2.1
-SQLAlchemy==2.0.44
+asgiref==3.13.0
