@@ -1,4 +1,3 @@
-from collections.abc import Generator
 from typing import Annotated
 from uuid import UUID
 
@@ -11,7 +10,6 @@ from sqlmodel import Session
 
 from app.core import security
 from app.core.config import settings
-from app.core.db import engine
 from app.models import TokenPayload, User
 
 reusable_oauth2 = OAuth2PasswordBearer(
@@ -19,16 +17,23 @@ reusable_oauth2 = OAuth2PasswordBearer(
 )
 
 
-def get_db() -> Generator[Session]:
-    with Session(engine) as session:
-        yield session
+def get_db() -> Session:
+    """Database dependency placeholder.
+
+    The local mock runtime does not connect to any database; database-backed routes
+    degrade with a clear 503 instead of attempting a connection.
+    """
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Database is disabled in the local mock runtime",
+    )
 
 
 SessionDep = Annotated[Session, Depends(get_db)]
 TokenDep = Annotated[str, Depends(reusable_oauth2)]
 
 
-def get_current_user(session: SessionDep, token: TokenDep) -> User:
+def get_current_user(token: TokenDep, session: SessionDep) -> User:
     try:
         payload = jwt.decode(
             token, settings.SECRET_KEY, algorithms=[security.ALGORITHM]

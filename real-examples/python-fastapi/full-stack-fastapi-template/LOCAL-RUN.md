@@ -133,3 +133,13 @@ CREATE TABLE item (description VARCHAR(255), id VARCHAR(32) NOT NULL, title VARC
 - SQLite 的外键 `ON DELETE CASCADE` 需要 `PRAGMA foreign_keys=ON` 才生效，当前引擎未开启该 PRAGMA，因此级联删除在本地不生效（PostgreSQL 下不受影响）。
 - `.python-version` 文件仍是上游的 `3.14`，`run-local.sh` 通过 `uv venv --python 3.12` 显式覆盖；直接 `uv run` / `uv sync` 会按 3.14 解析。
 - `SECRET_KEY` 等默认值在 `FASTAPI_ENV=development` 下仅告警，不能用于任何真实部署。
+
+## Mock 接口与去依赖说明
+
+- 去依赖项：移除数据库连接与初始化（`backend/app/core/db.py` 不再创建 engine，`init_db` 为空操作；`backend/app/initial_data.py` 不再连接数据库），`backend/app/api/deps.py` 的 `get_db` 不再使用 engine，数据库相关路由改为明确返回 503；`backend/app/core/config.py` 移除 `DATABASE_URL` 字段及校验，`SECRET_KEY`/`PROJECT_NAME`/`FIRST_SUPERUSER`/`FIRST_SUPERUSER_PASSWORD` 提供本地默认值，无数据库/SMTP 连接串也能加载；`.env` 已清理 SQLite 与 SMTP 配置，仅保留本地非敏感默认项；`run-local.sh` 去掉 `DATABASE_URL`/SMTP 导出、alembic 迁移与 initial_data 种子步骤，零外部依赖启动（仅 `PORT`，默认 8101 / `0.0.0.0`，及占位 `SECRET_KEY`）；`backend/scripts/prestart.sh` 不再执行迁移/种子；`alembic/env.py` 不再读取 `DATABASE_URL`；`backend/local-dev.db` 已删除。overlay `esa.jsonc` 移除 `buildCommand`（原 alembic + initial_data），仅保留 `framework=python` 与 `regionFunction(root=backend, entrypoint=app/main.py)`；overlay `.python-version` 保持 `3.12`，项目 `.python-version` 同步为 `3.12`。
+- Mock 接口（公开、无需认证；实现于 `backend/app/api/routes/mock.py`，由 `backend/app/main.py` 在根路由注册；使用 FastAPI 原生 `APIRouter` + Pydantic `response_model`）：
+  - `GET /mock/sync`：同步 `def` 路由（线程池执行），返回 `application/json`，含 `mock=ok`、`mode=sync`、`framework=fastapi` 与 3 条 `items`（`mock-item-1`~`mock-item-3`）。
+  - `GET /mock/async`：原生 `async def` 路由（含 `await asyncio.sleep(0)`），返回 `mode=async`、`task={"id":1,"status":"done"}`。
+  - `GET /mock/items/{item_id}`：同步 `def` 路由（路径参数），`/mock/items/1` 返回 `item={"id":1,"name":"mock-item-1"}`；不存在 ID（如 `/mock/items/9`）返回 404。
+- 既有接口：`GET /` 仍由 `backend/app/frontend/index.html` 占位页返回（目录缺失时回退返回包含 `FastAPI` 的 JSON）；`GET /docs` 与 `GET /api/v1/utils/health-check/`（返回 `true`）不依赖数据库；无需 `DATABASE_URL`/`DB_*`/`REDIS_*`/`SMTP_*`/`EMAIL_*`/`TASKIQ_*` 等连接环境变量。
+- 本地验证：`python -m py_compile` 检查改动 Python 文件；使用 `backend/.venv` 在 `PORT=8340 ./run-local.sh` 启动后 `curl` 三个 mock 接口及 `/`、`/docs`、`/api/v1/utils/health-check/`，确认状态码与响应体符合预期。

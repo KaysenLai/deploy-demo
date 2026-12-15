@@ -6,6 +6,7 @@ from fastapi.routing import APIRoute
 from starlette.middleware.cors import CORSMiddleware
 
 from app.api.main import api_router
+from app.api.routes import mock
 from app.core.config import settings
 
 FRONTEND_DIR = Path(__file__).parent / "frontend"
@@ -33,7 +34,13 @@ app.add_middleware(
 )
 
 app.include_router(api_router, prefix=settings.API_V1_STR)
+app.include_router(mock.router)
 # 上游假设前端已构建到 app/frontend（由 Dockerfile 产出）。
-# 本地样例不构建前端，目录缺失时直接跳过，避免启动失败。
+# 本地样例不构建前端，目录缺失时提供最小占位响应，避免启动失败。
 if FRONTEND_DIR.exists():
     app.frontend("/", directory=FRONTEND_DIR)
+else:
+
+    @app.get("/")
+    async def root() -> dict[str, str]:
+        return {"message": "FastAPI backend is running"}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 本地启动脚本：uv + CPython 3.12 + SQLite + uvicorn
+# 本地启动脚本：uv + CPython 3.12 + uvicorn（无数据库、无 SMTP、无外部服务依赖）
 # 只启动后端 API；前端（frontend/，React）不参与本地验证。
 set -euo pipefail
 cd "$(dirname "$0")/backend"
@@ -7,17 +7,9 @@ cd "$(dirname "$0")/backend"
 PORT="${PORT:-8101}"
 HOST="${HOST:-0.0.0.0}"
 
-# 覆盖为本地 SQLite / 本地开发密钥（.env 中也已改好，这里再显式导出一次）
+# 仅保留本地开发环境标识与占位密钥；其余配置使用 app/core/config.py 内置本地默认值
 export FASTAPI_ENV="${FASTAPI_ENV:-development}"
-export PROJECT_NAME="${PROJECT_NAME:-Full Stack FastAPI Project}"
-export DATABASE_URL="${DATABASE_URL:-sqlite:///./local-dev.db}"
 export SECRET_KEY="${SECRET_KEY:-local-dev-secret-key-not-for-production}"
-export FIRST_SUPERUSER="${FIRST_SUPERUSER:-admin@example.com}"
-export FIRST_SUPERUSER_PASSWORD="${FIRST_SUPERUSER_PASSWORD:-localdevpassword}"
-export FRONTEND_HOST="${FRONTEND_HOST:-http://localhost:5173}"
-# 关闭邮件相关能力
-export SMTP_HOST="${SMTP_HOST:-}"
-export EMAILS_FROM_EMAIL="${EMAILS_FROM_EMAIL:-}"
 
 if [ ! -x .venv/bin/python ]; then
   echo "[run-local] creating venv with CPython 3.12"
@@ -26,12 +18,6 @@ fi
 
 echo "[run-local] installing backend requirements"
 uv pip install --python .venv/bin/python -e .
-
-echo "[run-local] running alembic migrations (sqlite)"
-.venv/bin/python -m alembic upgrade head
-
-echo "[run-local] creating initial superuser"
-.venv/bin/python app/initial_data.py
 
 # 上游把 React 构建产物放在 app/frontend（Docker 构建时生成），
 # 本地不构建前端，这里放一个占位首页，让 GET / 可访问。

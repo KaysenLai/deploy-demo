@@ -20,7 +20,6 @@ fileConfig(config.config_file_name)
 # target_metadata = None
 
 from app.models import SQLModel  # noqa
-from app.core.config import settings # noqa
 
 target_metadata = SQLModel.metadata
 
@@ -31,7 +30,9 @@ target_metadata = SQLModel.metadata
 
 
 def get_url():
-    return str(settings.DATABASE_URL)
+    raise RuntimeError(
+        "Database migrations are disabled in the local mock runtime (no DATABASE_URL)."
+    )
 
 
 def run_migrations_offline():
