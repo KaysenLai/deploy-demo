@@ -110,3 +110,12 @@ Applying sites.0002_alter_domain_unique... OK
 - 页面渲染依赖 `collectstatic` 产出的 manifest（`STATIC_ROOT=staticfiles/`），跳过该步骤首页会因 `ManifestStaticFilesStorage` 报错。
 - `requirements.txt` 按上游锁定 `django==6.1.2`，仅支持 Python ≥ 3.12；升级 Django 需同步检查 allauth、crispy、debug-toolbar 兼容性。
 - 未验证写操作（注册、登录、密码重置）的完整业务链路，仅确认页面与路由可达；本次目标是"可启动且 HTTP 可调用通"。
+
+## Mock 接口与去依赖说明
+
+- 移除的 DB/外部依赖：`DATABASES` 改为 `django.db.backends.dummy`（不再创建/连接 `db.sqlite3`，已删除项目内 `db.sqlite3`）；`SESSION_ENGINE` 改为签名 Cookie、`MESSAGE_STORAGE` 改为 Cookie 存储，admin/allauth 登录页不再访问数据库；移除 `django-debug-toolbar` 的 app/middleware/URL 接入，并移除 `django.contrib.sites`（allauth/admin 登录页使用 RequestSite，不再查询 Site 表）；邮件使用 console backend（无 SMTP），未配置 OAuth/social provider 连接。`run-local.sh` 与 ESA overlay `esa.jsonc` 均移除 `migrate`，仅保留 `collectstatic`（WhiteNoise manifest 行为不变，静态文件在只读 `/code` 下由 WhiteNoise 从 `STATIC_ROOT=staticfiles/` 提供）。
+- 新增公开 GET mock 接口（`django_project/mock_views.py`，路由注册在 `django_project/urls.py`，无需登录、不查数据库）：
+  - `GET /mock/sync`：同步函数视图 `def mock_sync(request)` + `JsonResponse`，返回 `{"mock":"ok","mode":"sync","framework":"django","items":[...]}`。
+  - `GET /mock/async`：Django 原生异步视图 `async def mock_async(request)`（`await asyncio.sleep(0)`）+ `JsonResponse`，返回 `{"mock":"ok","mode":"async","framework":"django","task":{"id":1,"status":"done"}}`。
+  - `GET /mock/items/1`：路径参数路由 `/mock/items/<int:pk>`，同步函数视图 `def mock_item(request, pk)`，返回 `{"mock":"ok","mode":"sync","framework":"django","item":{"id":1,"name":"mock-item-1"}}`；未知 id（如 `/mock/items/9`）返回 404 JSON。
+- 验证方式：本地 `./run-local.sh`（无需环境变量，仅可选 `PORT`）或 `.venv/bin/python manage.py collectstatic --noinput && .venv/bin/python manage.py runserver 0.0.0.0:8352`，然后 `curl /mock/sync`、`/mock/async`、`/mock/items/1`、`/`、`/admin/login/`、`/static/css/base.css`。运行时无需任何 DB/Redis/Celery/SMTP/OAuth 环境变量。
