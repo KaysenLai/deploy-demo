@@ -9,14 +9,11 @@ from enum import StrEnum
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
-from sqlalchemy.engine import URL
 from starlette.config import Config
 
 from .enums import EmailBackend, LogFormat, LogLevel
 
 logger = logging.getLogger(__name__)
-
-DATABASE_NAME_RESERVED = ("/", "?", "#", "@")
 
 
 def ini_value(value: str) -> str:
@@ -63,27 +60,21 @@ class EnvironmentSettings(BaseSettings):
     ENVIRONMENT: EnvironmentOption = config("ENVIRONMENT", default=EnvironmentOption.DEVELOPMENT, cast=EnvironmentOption)
 
 
-SCHEMA_BUILT_ON_STARTUP = (EnvironmentOption.LOCAL, EnvironmentOption.DEVELOPMENT)
-"""The environments where the app builds its schema from the models as it boots."""
-
-
-def _creates_tables_by_default() -> bool:
-    """Whether ``CREATE_TABLES_ON_STARTUP`` is on in the environment this process runs in."""
-    environment = config("ENVIRONMENT", default=EnvironmentOption.DEVELOPMENT, cast=EnvironmentOption)
-
-    return environment in SCHEMA_BUILT_ON_STARTUP
-
-
 class DatabaseSettings(BaseSettings):
-    """Database-related settings."""
+    """Database-related settings.
 
-    POSTGRES_USER: str = config("POSTGRES_USER", default="postgres")
-    POSTGRES_PASSWORD: str = config("POSTGRES_PASSWORD", default="postgres")
-    POSTGRES_SERVER: str = config("POSTGRES_SERVER", default="localhost")
-    POSTGRES_PORT: int = config("POSTGRES_PORT", default=5432)
-    POSTGRES_DB: str = config("POSTGRES_DB", default="postgres")
-    POSTGRES_ASYNC_PREFIX: str = config("POSTGRES_ASYNC_PREFIX", default="postgresql+asyncpg://")
-    CREATE_TABLES_ON_STARTUP: bool = config("CREATE_TABLES_ON_STARTUP", default=_creates_tables_by_default(), cast=bool)
+    The local mock runtime does not connect to any database: connection defaults are
+    empty, schema creation is disabled by default, and ``DATABASE_URL`` always answers
+    an empty string so no engine can be built from settings.
+    """
+
+    POSTGRES_USER: str = config("POSTGRES_USER", default="")
+    POSTGRES_PASSWORD: str = config("POSTGRES_PASSWORD", default="")
+    POSTGRES_SERVER: str = config("POSTGRES_SERVER", default="")
+    POSTGRES_PORT: int = config("POSTGRES_PORT", default=5432, cast=int)
+    POSTGRES_DB: str = config("POSTGRES_DB", default="")
+    POSTGRES_ASYNC_PREFIX: str = config("POSTGRES_ASYNC_PREFIX", default="")
+    CREATE_TABLES_ON_STARTUP: bool = config("CREATE_TABLES_ON_STARTUP", default=False, cast=bool)
 
     POSTGRES_POOL_SIZE: int = config("POSTGRES_POOL_SIZE", default=20, cast=int)
     POSTGRES_MAX_OVERFLOW: int = config("POSTGRES_MAX_OVERFLOW", default=0, cast=int)
@@ -91,39 +82,14 @@ class DatabaseSettings(BaseSettings):
     POSTGRES_POOL_RECYCLE: int = config("POSTGRES_POOL_RECYCLE", default=-1, cast=int)
 
     DATABASE_URL_OVERRIDE: str | None = Field(
-        default=config("DATABASE_URL", default=None),
+        default=None,
         validation_alias="DATABASE_URL",
     )
 
     @property
     def DATABASE_URL(self) -> str:
-        """Get the full database URL.
-
-        Checks for DATABASE_URL environment variable first (production pattern),
-        then falls back to constructing from individual components (development
-        pattern), with the credentials escaped: a password containing ``@``, ``/``
-        or ``#`` would otherwise produce a URL that parses as something else.
-
-        Raises:
-            ValueError: when POSTGRES_DB holds a character a URL reads as
-                punctuation. SQLAlchemy parses the database name literally, so
-                escaping it would connect to a differently named database.
-        """
-        if self.DATABASE_URL_OVERRIDE:
-            return self.DATABASE_URL_OVERRIDE
-
-        unsafe = [character for character in DATABASE_NAME_RESERVED if character in self.POSTGRES_DB]
-        if unsafe:
-            raise ValueError(f"POSTGRES_DB cannot contain {' or '.join(unsafe)}; rename the database or set DATABASE_URL.")
-
-        return URL.create(
-            drivername=self.POSTGRES_ASYNC_PREFIX.rstrip(":/"),
-            username=self.POSTGRES_USER,
-            password=self.POSTGRES_PASSWORD,
-            host=self.POSTGRES_SERVER,
-            port=self.POSTGRES_PORT,
-            database=self.POSTGRES_DB,
-        ).render_as_string(hide_password=False)
+        """Return an empty URL: database connections are disabled in the local mock runtime."""
+        return ""
 
 
 class CORSSettings(BaseSettings):
@@ -230,7 +196,7 @@ class EmailSettings(BaseSettings):
 class SecuritySettings(BaseSettings):
     """Security validation settings, and the secret every signed value derives from."""
 
-    SECRET_KEY: str = config("SECRET_KEY", default="insecure-secret-key-change-this")
+    SECRET_KEY: str = config("SECRET_KEY", default="local-dev-secret-key-not-for-production-0123456789abcdef")
 
     PRODUCTION_SECURITY_VALIDATION_ENABLED: bool = config("PRODUCTION_SECURITY_VALIDATION_ENABLED", default=True, cast=bool)
     SECURITY_HEADERS_ENABLED: bool = config("SECURITY_HEADERS_ENABLED", default=True, cast=bool)

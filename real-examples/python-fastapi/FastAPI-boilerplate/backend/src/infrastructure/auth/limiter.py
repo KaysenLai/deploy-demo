@@ -1,19 +1,24 @@
 """The limiter behind crudauth's login lockout, and the client it runs on."""
 
 from crudauth.ratelimit import MemoryRateLimiterBackend, RateLimiterBackend, redis_rate_limiter
+from redis.asyncio import Redis
 
 from ..config.enums import RateLimiterBackend as RateLimiterBackendName
 from ..config.settings import settings
 from ..redis import make_redis_client
 from .store import database_store
 
-rate_limiter_redis_client = make_redis_client(
-    settings.RATE_LIMITER_REDIS_HOST,
-    settings.RATE_LIMITER_REDIS_PORT,
-    settings.RATE_LIMITER_REDIS_DB,
-    settings.RATE_LIMITER_REDIS_PASSWORD,
-    settings.RATE_LIMITER_REDIS_POOL_SIZE,
-    settings.RATE_LIMITER_REDIS_CONNECT_TIMEOUT,
+rate_limiter_redis_client: Redis | None = (
+    make_redis_client(
+        settings.RATE_LIMITER_REDIS_HOST,
+        settings.RATE_LIMITER_REDIS_PORT,
+        settings.RATE_LIMITER_REDIS_DB,
+        settings.RATE_LIMITER_REDIS_PASSWORD,
+        settings.RATE_LIMITER_REDIS_POOL_SIZE,
+        settings.RATE_LIMITER_REDIS_CONNECT_TIMEOUT,
+    )
+    if settings.RATE_LIMITER_BACKEND == RateLimiterBackendName.REDIS
+    else None
 )
 
 
@@ -34,6 +39,8 @@ def build_rate_limiter(prefix: str | None = None) -> RateLimiterBackend | None:
     backend = settings.RATE_LIMITER_BACKEND
     if backend == RateLimiterBackendName.REDIS:
         client = rate_limiter_redis_client
+        if client is None:
+            raise RuntimeError("Redis rate limiter client is disabled in the local mock runtime")
         return redis_rate_limiter(client=client) if prefix is None else redis_rate_limiter(client=client, prefix=prefix)
     if backend == RateLimiterBackendName.DATABASE:
         if database_store is None:

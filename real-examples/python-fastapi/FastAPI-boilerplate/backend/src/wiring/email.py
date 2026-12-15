@@ -7,6 +7,6 @@ accounts feature back.
 
 from crudauth import EmailSender
 
-from ..infrastructure.taskiq.email import queued_sender
+from ..infrastructure.email.senders import ConsoleSender
 
-EMAIL_SENDER: EmailSender = queued_sender
+EMAIL_SENDER: EmailSender = ConsoleSender()

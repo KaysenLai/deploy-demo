@@ -26,8 +26,8 @@ class AuthSettings(BaseSettings):
     LOGIN_LOCKOUT_MAX_SECONDS: int = config("LOGIN_LOCKOUT_MAX_SECONDS", default=3600, cast=int)
     SESSION_CLEANUP_INTERVAL_MINUTES: int = config("SESSION_CLEANUP_INTERVAL_MINUTES", default=15, cast=int)
     MAX_SESSIONS_PER_USER: int = config("MAX_SESSIONS_PER_USER", default=5, cast=int)
-    SESSION_SECURE_COOKIES: bool = config("SESSION_SECURE_COOKIES", default=True, cast=bool)
-    SESSION_BACKEND: str = config("SESSION_BACKEND", default=SessionBackend.REDIS.value)
+    SESSION_SECURE_COOKIES: bool = config("SESSION_SECURE_COOKIES", default=False, cast=bool)
+    SESSION_BACKEND: str = config("SESSION_BACKEND", default=SessionBackend.MEMORY.value)
 
     SESSION_REDIS_DB: int = config("SESSION_REDIS_DB", default=2, cast=int)
     SESSION_REDIS_URL_OVERRIDE: str | None = Field(
@@ -35,7 +35,7 @@ class AuthSettings(BaseSettings):
         validation_alias="SESSION_REDIS_URL",
     )
 
-    CSRF_ENABLED: bool = config("CSRF_ENABLED", default=True, cast=bool)
+    CSRF_ENABLED: bool = config("CSRF_ENABLED", default=False, cast=bool)
 
     # Number of trusted reverse proxies in front of the app. crudauth resolves the
     # client IP for login lockout from the last hop of X-Forwarded-For; 0 = the socket
@@ -55,7 +55,7 @@ class AuthSettings(BaseSettings):
     OAUTH_REDIRECT_BASE_URL: str = config("OAUTH_REDIRECT_BASE_URL", default="http://localhost:8000")
 
     SESSION_REDIS_HOST: str = Field(
-        default=config("SESSION_REDIS_HOST", default=config("CACHE_REDIS_HOST", default="localhost")),
+        default=config("SESSION_REDIS_HOST", default=config("CACHE_REDIS_HOST", default="")),
         validation_alias=AliasChoices("SESSION_REDIS_HOST", "CACHE_REDIS_HOST"),
     )
     SESSION_REDIS_PORT: int = Field(
@@ -84,8 +84,8 @@ class AuthSettings(BaseSettings):
 class LimiterBackendSettings(BaseSettings):
     """The limiter crudauth uses for login lockout, whether or not API routes are throttled."""
 
-    RATE_LIMITER_BACKEND: str = config("RATE_LIMITER_BACKEND", default=RateLimiterBackend.REDIS.value)
-    RATE_LIMITER_REDIS_HOST: str = config("RATE_LIMITER_REDIS_HOST", default="localhost")
+    RATE_LIMITER_BACKEND: str = config("RATE_LIMITER_BACKEND", default=RateLimiterBackend.MEMORY.value)
+    RATE_LIMITER_REDIS_HOST: str = config("RATE_LIMITER_REDIS_HOST", default="")
     RATE_LIMITER_REDIS_PORT: int = config("RATE_LIMITER_REDIS_PORT", default=6379, cast=int)
     RATE_LIMITER_REDIS_DB: int = config("RATE_LIMITER_REDIS_DB", default=1, cast=int)
     RATE_LIMITER_REDIS_PASSWORD: str | None = config("RATE_LIMITER_REDIS_PASSWORD", default=None)

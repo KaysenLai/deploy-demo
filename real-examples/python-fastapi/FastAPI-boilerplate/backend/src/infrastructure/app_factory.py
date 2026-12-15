@@ -19,8 +19,6 @@ from .config.settings import (
     Settings,
     get_settings,
 )
-from .database.initialize import close_database
-from .database.session import create_tables
 from .middleware import ClientCacheMiddleware, NulCharacterMiddleware, SecurityHeadersMiddleware
 
 logger = logging.getLogger(__name__)
@@ -39,9 +37,10 @@ def lifespan_factory(
 ) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
     """Factory to create a lifespan async context manager for a FastAPI app.
 
-    The database opens first and closes last. Each feature's ``Lifecycle`` then
-    starts in order and is torn down in reverse, including when a later startup
-    step raises. The caller says which ones: this module knows no feature.
+    Database connections and table creation are disabled in this local mock runtime;
+    ``create_tables_on_startup`` is accepted for compatibility but ignored. Each
+    feature's ``Lifecycle`` starts in order and is torn down in reverse, including
+    when a later startup step raises.
     """
 
     @asynccontextmanager
@@ -51,11 +50,9 @@ def lifespan_factory(
 
         await set_threadpool_tokens()
 
-        async with AsyncExitStack() as teardown:
-            teardown.push_async_callback(close_database)
-            if create_tables_on_startup:
-                await create_tables()
+        _ = create_tables_on_startup  # database initialization is disabled in mock mode
 
+        async with AsyncExitStack() as teardown:
             for lifecycle in lifecycles:
                 for shutdown in reversed(lifecycle.shutdown):
                     teardown.push_async_callback(shutdown)
@@ -110,9 +107,6 @@ def create_application(
     if settings is None:
         settings = get_settings()
 
-    _create_tables_on_startup = (
-        create_tables_on_startup if create_tables_on_startup is not None else settings.CREATE_TABLES_ON_STARTUP
-    )
     _enable_cors = enable_cors if enable_cors is not None else settings.CORS_ENABLED
 
     _cors_origins: list[str] = cors_origins if cors_origins is not None else settings.CORS_ORIGINS_LIST
@@ -199,7 +193,7 @@ def create_application(
         kwargs.update({"docs_url": None, "redoc_url": None, "openapi_url": None})
 
     if lifespan is None:
-        lifespan = lifespan_factory(settings, create_tables_on_startup=_create_tables_on_startup, lifecycles=lifecycles)
+        lifespan = lifespan_factory(settings, lifecycles=lifecycles)
 
     application = FastAPI(lifespan=lifespan, **kwargs)
 

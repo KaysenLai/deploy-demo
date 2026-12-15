@@ -20,6 +20,8 @@ async def limiter_is_reachable() -> None:
     """
     if settings.RATE_LIMITER_BACKEND != RateLimiterBackend.REDIS.value:
         return
+    if rate_limiter_redis_client is None:
+        return
 
     await cast(Awaitable[bool], rate_limiter_redis_client.ping())
 

@@ -9,6 +9,7 @@ from ..infrastructure.logging import get_logger
 from ..infrastructure.readiness import readiness_report
 from ..infrastructure.security import validate_production_security
 from ..interfaces.api import router
+from ..interfaces.mock import router as mock_router
 from ..wiring.app import DOCS_GUARD, INSTALLERS, LIFECYCLES, ROOT_ROUTERS
 from ..wiring.hooks import CRITICAL_READINESS_CHECKS, INFORMATIONAL_READINESS_CHECKS
 
@@ -25,9 +26,7 @@ async def lifespan_with_security(app: FastAPI) -> AsyncGenerator[None, None]:
     if settings.PRODUCTION_SECURITY_VALIDATION_ENABLED:
         validate_production_security(settings)
 
-    default_lifespan = lifespan_factory(
-        settings, create_tables_on_startup=settings.CREATE_TABLES_ON_STARTUP, lifecycles=LIFECYCLES
-    )
+    default_lifespan = lifespan_factory(settings, lifecycles=LIFECYCLES)
 
     async with default_lifespan(app):
         yield
@@ -41,6 +40,7 @@ app = create_application(
     installers=INSTALLERS,
     docs_guard=DOCS_GUARD,
 )
+app.include_router(mock_router)
 
 
 @app.get("/health", tags=["System"])

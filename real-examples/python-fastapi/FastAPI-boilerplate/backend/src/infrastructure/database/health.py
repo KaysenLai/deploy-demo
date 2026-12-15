@@ -89,6 +89,6 @@ async def the_schema_is_current() -> None:
         )
 
 
-readiness = ReadinessCheck("database", database_is_reachable, target=lambda: settings.DATABASE_URL)
+readiness = ReadinessCheck("database", database_is_reachable, target=lambda: None)
 schema_readiness = ReadinessCheck("schema", the_schema_is_current)
 """Named with no target, so it is asked rather than mirrored from the reachability check."""

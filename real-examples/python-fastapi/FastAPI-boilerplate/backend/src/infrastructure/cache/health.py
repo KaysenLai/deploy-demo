@@ -26,6 +26,8 @@ async def cache_is_reachable() -> None:
         return
 
     if settings.CACHE_BACKEND == CacheBackend.REDIS.value:
+        if cache_redis_client is None:
+            return
         await cast(Awaitable[bool], cache_redis_client.ping())
         return
 

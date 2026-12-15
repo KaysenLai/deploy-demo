@@ -135,3 +135,13 @@ INFO:     Uvicorn running on http://0.0.0.0:8114 (Press CTRL+C to quit)
 - 管理面板仅验证了未登录重定向、登录页、登录成功（302 + cookie）和用户列表页 200，未验证 CRUD 写操作；`ENVIRONMENT=production` 的生产安全校验未验证。
 - 未安装/未验证 `cli/`（`bp` 运维 CLI）；未运行 `backend/tests`（集成测试依赖 testcontainers + PostgreSQL）。
 - 上游 `uv.lock` 与最新 PyPI `fastapi` 存在兼容窗口（crudauth 0.8.2 需要 `fastapi<某个版本` 的 `get_flat_dependant`），`run-local.sh` 固定使用 `uv export --frozen` 从 `uv.lock` 导出依赖以确保启动。
+
+## Mock 接口与去依赖说明
+
+- 去依赖项：移除 PostgreSQL/SQLite 启动连接、建表与种子逻辑（`lifespan_factory` 不再调用 `close_database`/`create_tables`，`DatabaseSettings` 默认连接项清空、`CREATE_TABLES_ON_STARTUP=false`、`DATABASE_URL` 恒返回空串；`database/session.py` 不再创建 engine，`async_session`/`local_session` 返回占位 `DisabledAsyncSession`，任何真实数据库访问才抛出 `DatabaseDisabledError`；`/health/ready` 不再执行 database/schema 检查）；Redis/Memcached/Taskiq/SMTP 默认关闭或内存化（`CACHE_ENABLED=false`、`CACHE_BACKEND=memory`、`SESSION_BACKEND=memory`、`RATE_LIMITER_BACKEND=memory`、`TASKIQ_ENABLED=false`、`EMAIL_BACKEND=console`，Redis 客户端仅在显式选择 redis 后端时才构建，Taskiq 生命周期与 broker 不再进入启动链，`wiring/email.py` 改为 `ConsoleSender` 不再导入 `taskiq.email`）；SQLAdmin 不再挂载（`wiring/app.py` 移除 `admin_install`，`interfaces/admin/initialize.py` 直接跳过）；`backend/.env.example` 重写为无任何 DB/Redis/Taskiq/SMTP 连接串或连接默认值的本地配置；`run-local.sh` 删除 `DATABASE_URL`/建表/种子/管理面板等导出与 `scripts.setup_initial_data` 命令，仅保留 `PORT`/`HOST`（默认 8114 / `0.0.0.0`）与 `ENVIRONMENT=local`、占位 `SECRET_KEY`；overlay `esa.jsonc` 保持 `framework=python`、`regionFunction.root=backend`、`entrypoint=src/interfaces/main.py`，无 `buildCommand`。
+- Mock 接口（公开、无需认证；实现于 `backend/src/interfaces/mock.py`，在 `backend/src/interfaces/main.py` 以 `APIRouter` 直接挂到根路径；使用 FastAPI 原生 `APIRouter` + Pydantic `response_model`）：
+  - `GET /mock/sync`：同步 `def` 路由（线程池执行），返回 `application/json`，含 `mock=ok`、`mode=sync`、`framework=fastapi` 与 3 条 `items`（`mock-item-1`~`mock-item-3`）。
+  - `GET /mock/async`：原生 `async def` 路由（含 `await asyncio.sleep(0)`），返回 `mode=async`、`task={"id":1,"status":"done"}`。
+  - `GET /mock/items/{item_id}`：同步 `def` 路由（路径参数），`/mock/items/1` 返回 `item={"id":1,"name":"mock-item-1"}`；不存在 ID（如 `/mock/items/9`）返回 404。
+- 既有接口：`GET /health` 返回 200 `{"status":"healthy"}`；`GET /health/ready` 在内存 limiter/session 检查下返回 200 `{"status":"ready"}`；未登录 `GET /api/v1/users/me` 返回 401；`/api/v1/nope` 返回 404。无需任何 `DATABASE_URL`/`DB_*`/`REDIS_*`/`SMTP_*`/`EMAIL_*`/`TASKIQ_*` 连接环境变量即可启动。
+- 本地验证：使用 Python 3.12 对改动文件执行 `python -m py_compile`；用 `PYTHONPATH="$PWD:$PWD/src"` 启动 uvicorn（端口 8340-8349 范围内）后 `curl` 三个 mock 接口以及 `/health`、`/health/ready`、`/api/v1/users/me`、`/api/v1/nope`，确认状态码与响应体符合预期。

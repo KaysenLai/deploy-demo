@@ -50,6 +50,8 @@ async def initialize_cache() -> None:
             connect_timeout=settings.CACHE_REDIS_CONNECT_TIMEOUT,
             pool_size=settings.CACHE_REDIS_POOL_SIZE,
         )
+        if cache_redis_client is None:
+            raise RuntimeError("Cache Redis client is disabled in the local mock runtime")
         redis_backend = RedisBackend(settings=redis_settings, client=cache_redis_client)
         cache_provider.register_backend(CacheBackend.REDIS.value, redis_backend, default=True)
 
@@ -69,17 +71,14 @@ async def close_cache() -> None:
         if hasattr(backend, "client") and hasattr(backend.client, "close"):
             await backend.client.close()
 
-    elif settings.CACHE_BACKEND == CacheBackend.REDIS.value and REDIS_INSTALLED:
+    elif settings.CACHE_BACKEND == CacheBackend.REDIS.value and REDIS_INSTALLED and cache_redis_client is not None:
         await cache_redis_client.aclose()
 
 
 async def _close_cache_client() -> None:
-    """Close the feature's Redis client whatever backend was configured.
-
-    ``close_cache`` only reaches it on the Redis backend, and the client is built
-    when the module is imported, so this is what returns its pool either way.
-    """
-    await cache_redis_client.aclose()
+    """Close the feature's Redis client if it was created; no-op in local mock mode."""
+    if cache_redis_client is not None:
+        await cache_redis_client.aclose()
 
 
 lifecycle = Lifecycle("cache", startup=initialize_cache, shutdown=(close_cache, _close_cache_client))

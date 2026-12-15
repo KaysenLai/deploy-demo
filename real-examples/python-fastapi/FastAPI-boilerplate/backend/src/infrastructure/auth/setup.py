@@ -158,7 +158,8 @@ auth = CRUDAuth(
 
 
 async def _close_limiter_client() -> None:
-    await rate_limiter_redis_client.aclose()
+    if rate_limiter_redis_client is not None:
+        await rate_limiter_redis_client.aclose()
 
 
 lifecycle = Lifecycle("accounts", startup=auth.initialize, shutdown=(auth.shutdown, _close_limiter_client))

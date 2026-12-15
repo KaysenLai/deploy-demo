@@ -13,22 +13,21 @@ from ..redis import redis_url
 class TaskiqSettings(BaseSettings):
     """Taskiq async task queue settings."""
 
-    # Local-run toggle: when false the broker is neither started nor probed by readiness
-    # checks (no Redis/RabbitMQ connection attempts). Default keeps upstream behaviour.
-    TASKIQ_ENABLED: bool = config("TASKIQ_ENABLED", default=True, cast=bool)
+    # Local mock runtime: disabled by default; no broker is constructed/started/probed.
+    TASKIQ_ENABLED: bool = config("TASKIQ_ENABLED", default=False, cast=bool)
     TASKIQ_BROKER_TYPE: str = config("TASKIQ_BROKER_TYPE", default=TaskiqBrokerType.REDIS.value)
     TASKIQ_DEFAULT_RETRY_COUNT: int = config("TASKIQ_DEFAULT_RETRY_COUNT", default=3, cast=int)
     TASKIQ_RETRY_DELAY_SECONDS: int = config("TASKIQ_RETRY_DELAY_SECONDS", default=0, cast=int)
 
-    TASKIQ_REDIS_HOST: str = config("TASKIQ_REDIS_HOST", default="localhost")
+    TASKIQ_REDIS_HOST: str = config("TASKIQ_REDIS_HOST", default="")
     TASKIQ_REDIS_PORT: int = config("TASKIQ_REDIS_PORT", default=6379, cast=int)
     TASKIQ_REDIS_DB: int = config("TASKIQ_REDIS_DB", default=3, cast=int)
     TASKIQ_REDIS_PASSWORD: str | None = config("TASKIQ_REDIS_PASSWORD", default=None)
 
-    TASKIQ_RABBITMQ_HOST: str = config("TASKIQ_RABBITMQ_HOST", default="localhost")
+    TASKIQ_RABBITMQ_HOST: str = config("TASKIQ_RABBITMQ_HOST", default="")
     TASKIQ_RABBITMQ_PORT: int = config("TASKIQ_RABBITMQ_PORT", default=5672, cast=int)
-    TASKIQ_RABBITMQ_USER: str = config("TASKIQ_RABBITMQ_USER", default="guest")
-    TASKIQ_RABBITMQ_PASSWORD: str = config("TASKIQ_RABBITMQ_PASSWORD", default="guest")
+    TASKIQ_RABBITMQ_USER: str = config("TASKIQ_RABBITMQ_USER", default="")
+    TASKIQ_RABBITMQ_PASSWORD: str = config("TASKIQ_RABBITMQ_PASSWORD", default="")
     TASKIQ_RABBITMQ_VHOST: str = config("TASKIQ_RABBITMQ_VHOST", default="/")
 
     @property

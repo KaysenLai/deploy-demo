@@ -14,11 +14,8 @@ from ..infrastructure.auth.install import install as accounts_install
 from ..infrastructure.auth.routes import root_routers as accounts_root_routers
 from ..infrastructure.auth.routes import router as auth_router
 from ..infrastructure.auth.setup import lifecycle as accounts_lifecycle
-from ..infrastructure.cache.initialize import lifecycle as cache_lifecycle
 from ..infrastructure.composition import Lifecycle, RouterMount
 from ..infrastructure.ratelimit.dependency import api_rate_limit_dependency
-from ..infrastructure.taskiq.lifecycle import lifecycle as taskiq_lifecycle
-from ..interfaces.admin.initialize import install as admin_install
 from ..modules.api_keys.install import install as api_keys_install
 from ..modules.api_keys.routes import router as api_keys_router
 from ..modules.rate_limit.routes import router as rate_limits_router
@@ -43,14 +40,9 @@ ROUTER_MOUNTS: tuple[RouterMount, ...] = (
 )
 ROOT_ROUTERS: tuple[APIRouter, ...] = accounts_root_routers
 API_THROTTLE: tuple[Any, ...] = (Depends(api_rate_limit_dependency),)
-LIFECYCLES: tuple[Lifecycle, ...] = (
-    accounts_lifecycle,
-    cache_lifecycle,
-    taskiq_lifecycle,
-)
+LIFECYCLES: tuple[Lifecycle, ...] = (accounts_lifecycle,)
 INSTALLERS: tuple[Callable[[FastAPI], None], ...] = (
     accounts_install,
     api_keys_install,
-    admin_install,
 )
 DOCS_GUARD: Callable[..., Any] | None = get_current_superuser
