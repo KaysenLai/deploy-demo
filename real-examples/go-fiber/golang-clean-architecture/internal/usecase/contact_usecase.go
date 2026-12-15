@@ -35,6 +35,9 @@ func NewContactUseCase(db *gorm.DB, logger *logrus.Logger, validate *validator.V
 }
 
 func (c *ContactUseCase) Create(ctx context.Context, request *model.CreateContactRequest) (*model.ContactResponse, error) {
+	if c.DB == nil {
+		return nil, fiber.ErrServiceUnavailable
+	}
 	tx := c.DB.WithContext(ctx).Begin()
 	defer tx.Rollback()
 
@@ -77,6 +80,9 @@ func (c *ContactUseCase) Create(ctx context.Context, request *model.CreateContac
 }
 
 func (c *ContactUseCase) Update(ctx context.Context, request *model.UpdateContactRequest) (*model.ContactResponse, error) {
+	if c.DB == nil {
+		return nil, fiber.ErrServiceUnavailable
+	}
 	tx := c.DB.WithContext(ctx).Begin()
 	defer tx.Rollback()
 
@@ -121,6 +127,9 @@ func (c *ContactUseCase) Update(ctx context.Context, request *model.UpdateContac
 }
 
 func (c *ContactUseCase) Get(ctx context.Context, request *model.GetContactRequest) (*model.ContactResponse, error) {
+	if c.DB == nil {
+		return nil, fiber.ErrServiceUnavailable
+	}
 	tx := c.DB.WithContext(ctx).Begin()
 	defer tx.Rollback()
 
@@ -144,6 +153,9 @@ func (c *ContactUseCase) Get(ctx context.Context, request *model.GetContactReque
 }
 
 func (c *ContactUseCase) Delete(ctx context.Context, request *model.DeleteContactRequest) error {
+	if c.DB == nil {
+		return fiber.ErrServiceUnavailable
+	}
 	tx := c.DB.WithContext(ctx).Begin()
 	defer tx.Rollback()
 
@@ -172,6 +184,9 @@ func (c *ContactUseCase) Delete(ctx context.Context, request *model.DeleteContac
 }
 
 func (c *ContactUseCase) Search(ctx context.Context, request *model.SearchContactRequest) ([]model.ContactResponse, int64, error) {
+	if c.DB == nil {
+		return nil, 0, fiber.ErrServiceUnavailable
+	}
 	tx := c.DB.WithContext(ctx).Begin()
 	defer tx.Rollback()
 

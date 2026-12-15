@@ -9,6 +9,12 @@ import (
 )
 
 func NewKafkaConsumerGroup(config *viper.Viper, log *logrus.Logger) sarama.ConsumerGroup {
+	servers := strings.TrimSpace(config.GetString("kafka.bootstrap.servers"))
+	if servers == "" {
+		log.Info("Kafka consumer disabled (no bootstrap servers configured)")
+		return nil
+	}
+
 	saramaConfig := sarama.NewConfig()
 	saramaConfig.Consumer.Return.Errors = true
 
@@ -19,7 +25,7 @@ func NewKafkaConsumerGroup(config *viper.Viper, log *logrus.Logger) sarama.Consu
 		saramaConfig.Consumer.Offsets.Initial = sarama.OffsetNewest
 	}
 
-	brokers := strings.Split(config.GetString("kafka.bootstrap.servers"), ",")
+	brokers := strings.Split(servers, ",")
 	groupID := config.GetString("kafka.group.id")
 
 	consumerGroup, err := sarama.NewConsumerGroup(brokers, groupID, saramaConfig)
@@ -35,12 +41,18 @@ func NewKafkaProducer(config *viper.Viper, log *logrus.Logger) sarama.SyncProduc
 		return nil
 	}
 
+	servers := strings.TrimSpace(config.GetString("kafka.bootstrap.servers"))
+	if servers == "" {
+		log.Info("Kafka producer has no bootstrap servers configured; running in no-op mode")
+		return nil
+	}
+
 	saramaConfig := sarama.NewConfig()
 	saramaConfig.Producer.Return.Successes = true
 	saramaConfig.Producer.RequiredAcks = sarama.WaitForAll
 	saramaConfig.Producer.Retry.Max = 3
 
-	brokers := strings.Split(config.GetString("kafka.bootstrap.servers"), ",")
+	brokers := strings.Split(servers, ",")
 
 	producer, err := sarama.NewSyncProducer(brokers, saramaConfig)
 	if err != nil {

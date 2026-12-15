@@ -38,6 +38,9 @@ func NewAddressUseCase(db *gorm.DB, logger *logrus.Logger, validate *validator.V
 }
 
 func (c *AddressUseCase) Create(ctx context.Context, request *model.CreateAddressRequest) (*model.AddressResponse, error) {
+	if c.DB == nil {
+		return nil, fiber.ErrServiceUnavailable
+	}
 	tx := c.DB.WithContext(ctx).Begin()
 	defer tx.Rollback()
 
@@ -87,6 +90,9 @@ func (c *AddressUseCase) Create(ctx context.Context, request *model.CreateAddres
 }
 
 func (c *AddressUseCase) Update(ctx context.Context, request *model.UpdateAddressRequest) (*model.AddressResponse, error) {
+	if c.DB == nil {
+		return nil, fiber.ErrServiceUnavailable
+	}
 	tx := c.DB.WithContext(ctx).Begin()
 	defer tx.Rollback()
 
@@ -138,6 +144,9 @@ func (c *AddressUseCase) Update(ctx context.Context, request *model.UpdateAddres
 }
 
 func (c *AddressUseCase) Get(ctx context.Context, request *model.GetAddressRequest) (*model.AddressResponse, error) {
+	if c.DB == nil {
+		return nil, fiber.ErrServiceUnavailable
+	}
 	tx := c.DB.WithContext(ctx).Begin()
 	defer tx.Rollback()
 
@@ -162,6 +171,9 @@ func (c *AddressUseCase) Get(ctx context.Context, request *model.GetAddressReque
 }
 
 func (c *AddressUseCase) Delete(ctx context.Context, request *model.DeleteAddressRequest) error {
+	if c.DB == nil {
+		return fiber.ErrServiceUnavailable
+	}
 	tx := c.DB.WithContext(ctx).Begin()
 	defer tx.Rollback()
 
@@ -191,6 +203,9 @@ func (c *AddressUseCase) Delete(ctx context.Context, request *model.DeleteAddres
 }
 
 func (c *AddressUseCase) List(ctx context.Context, request *model.ListAddressRequest) ([]model.AddressResponse, error) {
+	if c.DB == nil {
+		return nil, fiber.ErrServiceUnavailable
+	}
 	tx := c.DB.WithContext(ctx).Begin()
 	defer tx.Rollback()
 

@@ -36,6 +36,9 @@ func NewUserUseCase(db *gorm.DB, logger *logrus.Logger, validate *validator.Vali
 }
 
 func (c *UserUseCase) Verify(ctx context.Context, request *model.VerifyUserRequest) (*model.Auth, error) {
+	if c.DB == nil {
+		return nil, fiber.ErrUnauthorized
+	}
 	tx := c.DB.WithContext(ctx).Begin()
 	defer tx.Rollback()
 
@@ -60,6 +63,9 @@ func (c *UserUseCase) Verify(ctx context.Context, request *model.VerifyUserReque
 }
 
 func (c *UserUseCase) Create(ctx context.Context, request *model.RegisterUserRequest) (*model.UserResponse, error) {
+	if c.DB == nil {
+		return nil, fiber.ErrServiceUnavailable
+	}
 	tx := c.DB.WithContext(ctx).Begin()
 	defer tx.Rollback()
 
@@ -117,6 +123,9 @@ func (c *UserUseCase) Create(ctx context.Context, request *model.RegisterUserReq
 }
 
 func (c *UserUseCase) Login(ctx context.Context, request *model.LoginUserRequest) (*model.UserResponse, error) {
+	if c.DB == nil {
+		return nil, fiber.ErrServiceUnavailable
+	}
 	tx := c.DB.WithContext(ctx).Begin()
 	defer tx.Rollback()
 
@@ -162,6 +171,9 @@ func (c *UserUseCase) Login(ctx context.Context, request *model.LoginUserRequest
 }
 
 func (c *UserUseCase) Current(ctx context.Context, request *model.GetUserRequest) (*model.UserResponse, error) {
+	if c.DB == nil {
+		return nil, fiber.ErrServiceUnavailable
+	}
 	tx := c.DB.WithContext(ctx).Begin()
 	defer tx.Rollback()
 
@@ -185,6 +197,9 @@ func (c *UserUseCase) Current(ctx context.Context, request *model.GetUserRequest
 }
 
 func (c *UserUseCase) Logout(ctx context.Context, request *model.LogoutUserRequest) (bool, error) {
+	if c.DB == nil {
+		return false, fiber.ErrServiceUnavailable
+	}
 	tx := c.DB.WithContext(ctx).Begin()
 	defer tx.Rollback()
 
@@ -226,6 +241,9 @@ func (c *UserUseCase) Logout(ctx context.Context, request *model.LogoutUserReque
 }
 
 func (c *UserUseCase) Update(ctx context.Context, request *model.UpdateUserRequest) (*model.UserResponse, error) {
+	if c.DB == nil {
+		return nil, fiber.ErrServiceUnavailable
+	}
 	tx := c.DB.WithContext(ctx).Begin()
 	defer tx.Rollback()
 
