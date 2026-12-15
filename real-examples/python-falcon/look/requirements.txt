@@ -1,0 +1,5 @@
+# Local runtime dependencies for examples/look (Python 3.12).
+# Upstream splits these across requirements/look and requirements/test.
+falcon==4.4.0
+gunicorn==27.0.1
+msgpack==1.2.4

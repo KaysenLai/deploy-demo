@@ -113,15 +113,16 @@ functions 模式需要平台的 dispatcher（Python）或生成的 `main`（Go�
 
 ## 真实开源 Boilerplate 样例集（real-examples）
 
-`real-examples/` 是独立于上面最小示例的另一组样例：从 GitHub 挑选 19 个有代表性的开源 Boilerplate，覆盖 12 个 Python / Go 框架（FastAPI、Flask、Django、Starlette、Litestar、Quart、Bottle、Gin、Echo、Chi、Fiber、net/http），全部在本地不构建前端、不启动 Docker 的前提下完成启动验证。
+`real-examples/` 是独立于上面最小示例的另一组样例：从 GitHub 挑选 27 个有代表性的开源 Boilerplate，覆盖 13 个 Python / Go 框架（FastAPI、Flask、Django、Starlette、Litestar、Quart、Bottle、Falcon、Gin、Echo、Chi、Fiber、net/http），全部在本地不构建前端、不启动 Docker 的前提下完成启动验证。
 
 - 每个项目保留上游目录结构和 LICENSE，只做"去外部依赖"的最小改造：PostgreSQL/MySQL → SQLite，Redis/Kafka/SMTP/OAuth/S3 关闭或替换为内存实现，统一通过各自目录下的 `run-local.sh` 启动。
 - 测试重点是"部署后能否被 HTTP 调用通"，不是业务完整性；具体命令、端口、mock 方式和实测状态码见 [`real-examples/TEST-CASES.md`](real-examples/TEST-CASES.md)。
 - 框架/项目清单与端口分配见 [`real-examples/README.md`](real-examples/README.md)。
+- 其中 `fastapi-nano`、`flask-boilerplate`、`gofiber-boilerplate`、`django-locallibrary-tutorial` 额外提供 ESA 静态文件（CDN `assets.directory` + 应用静态路由）与 SSE `/stream` 流式接口，已通过本地 RWA/esa-builders 模拟器验证。
 
 | 语言 | 框架 | 数量 |
 | --- | --- | --- |
-| Python | FastAPI、Flask、Django、Starlette、Litestar、Quart、Bottle | 7 |
+| Python | FastAPI、Flask、Django、Starlette、Litestar、Quart、Bottle、Falcon | 8 |
 | Go | Gin、Echo、Chi、Fiber、net/http | 5 |
 
 > 注意：这些项目是上游代码快照，仅用于本地部署/网关联调验证，不等于上游的生产最佳实践。

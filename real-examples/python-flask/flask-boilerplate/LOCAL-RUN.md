@@ -25,12 +25,14 @@ Real Python 官方 Flask 样板项目的本地运行验证记录。所有命令�
 ## 目录说明（相对本目录）
 
 ```
-app.py                  # 应用与全部路由（未修改）
+app.py                  # 应用与全部路由（已修改：新增 GET /stream 流式接口）
 config.py               # 配置：sqlite:///database.db（未修改）
 models.py               # SQLAlchemy 引擎与 Base（未修改，应用未真正接线）
 forms.py                # 已修改：适配 Flask-WTF 1.x / WTForms 3.x
 templates/              # Jinja2 模板（除两个 error 页外未修改）
-static/                 # Bootstrap 3 静态资源（未修改）
+static/                 # Bootstrap 3 静态资源（已修改：新增 esa-static.txt）
+public/                 # 新增：ESA CDN 资产目录（public/static/esa-static.txt）
+esa.jsonc               # 新增：ESA 部署配置（framework/assets/regionFunction）
 requirements.txt        # 已重写：锁定可在 3.12 安装的运行期依赖
 requirements.upstream.txt # 新增：上游原始 requirements 存档
 run-local.sh            # 新增：一键本地启动
@@ -47,8 +49,12 @@ LICENSE                 # 上游 Apache-2.0（保留）
 | `templates/errors/404.html`、`templates/errors/500.html` | `url_for('index')` → `url_for('home')` | 上游 bug：`app.py` 中首页 endpoint 名为 `home`，模板却引用 `index`，导致 404/500 页面渲染时抛 `BuildError`，404 变成 500 |
 | `run-local.sh` | 新增 | 统一 `uv venv --python 3.12` → 装依赖 → 初始化 SQLite → `flask run --host 0.0.0.0 --port 8102` |
 | `.gitignore` | 追加 `.venv/`、`__pycache__/`、`database.db` | 避免提交运行产物 |
+| `app.py` | 新增 `GET /stream`（导入 `Response`、`stream_with_context`、`json`、`time`） | 提供可模拟 ESA 流式/SSE 行为验证的接口；现有路由与错误处理保持不变 |
+| `static/esa-static.txt` | 新增 | 由 Flask 默认 `/static` 路由提供的静态文件验证 |
+| `public/static/esa-static.txt` | 新增 | ESA CDN 资产目录（`assets.directory="public"`），部署后 URL 同为 `/static/esa-static.txt` |
+| `esa.jsonc` | 新增 | ESA 部署描述：`framework=python`、`assets.directory=public`、`regionFunction.entrypoint=app.py`、`runtime=python3.13` |
 
-未修改：`app.py`、`config.py`、`models.py`、页面模板、静态资源、`LICENSE`。
+未修改：`config.py`、`models.py`、页面模板、其余静态资源、`LICENSE`。
 
 ## 启动命令
 
@@ -90,6 +96,29 @@ uv pip install --python .venv/bin/python -r requirements.txt
 | 6 | `curl -s -X POST http://127.0.0.1:8102/login` | 405 | `<!doctype html><html lang=en><title>405 Method Not Allowed</title><h1>Method Not Allowed</h1><p>The method is not allowed for the requested URL.</p>` |
 
 验证后已 `kill` 进程并确认 8102 端口释放（`lsof -nP -iTCP:8102 -sTCP:LISTEN` 无输出）。
+
+## 静态文件与流式接口验证
+
+为配合 ESA 构建/部署模拟（`esa-python-go/sim/run-real-cases.mjs`），在样例中新增了流式接口、静态文件与 `esa.jsonc` 部署配置。
+
+| 文件 | 说明 |
+| --- | --- |
+| `app.py` | 新增 `GET /stream`：查询参数 `chunks`（默认 5，范围 1..20）与 `delay_ms`（默认 250，范围 0..1000），非法/越界时回退默认或夹紧；返回 `text/event-stream`，逐条输出 `data: {"index":<i>,"total":<N>}\n\n`，事件间休眠 `delay_ms/1000` 秒，最后一条后不再休眠，总耗时约 `(N-1)*delay_ms` |
+| `static/esa-static.txt` | Flask 默认 `/static` 路由提供，内容一行 `flask-boilerplate static ok` |
+| `public/static/esa-static.txt` | ESA CDN 资产（`assets.directory="public"`），内容同上 |
+| `esa.jsonc` | `framework=python`、`assets.directory=public`、`regionFunction.entrypoint=app.py`、`runtime=python3.13` |
+
+启动应用后（默认 `127.0.0.1:8102`）可用以下命令验证：
+
+```bash
+# 流式接口：应看到 5 条 data: 事件逐步输出（非一次性返回），每条间隔约 250ms
+curl -N 'http://127.0.0.1:8102/stream?chunks=5&delay_ms=250'
+
+# Flask 本地静态文件
+curl http://127.0.0.1:8102/static/esa-static.txt
+```
+
+说明：`public/static/esa-static.txt` 会作为 CDN 资产打包到 `index.zip/assets/static/esa-static.txt`，部署到 ESA 后与本地访问同一 URL `/static/esa-static.txt`。
 
 ## 遗留问题
 

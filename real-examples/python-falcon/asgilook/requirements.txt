@@ -1,0 +1,11 @@
+# Local runtime dependencies for examples/asgilook (Python 3.12).
+# Upstream splits these across requirements/asgilook and requirements/test,
+# and assumes Falcon itself is already installed.
+# fakeredis replaces the external Redis server; uvicorn serves the ASGI app.
+aiofiles==25.1.0
+falcon==4.4.0
+fakeredis==2.41.0
+msgpack==1.2.4
+pillow==13.0.0
+redis==8.2.1
+uvicorn==0.57.0

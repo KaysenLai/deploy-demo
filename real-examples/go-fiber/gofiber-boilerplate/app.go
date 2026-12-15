@@ -1,17 +1,21 @@
 package main
 
 import (
-	"boilerplate/database"
-	"boilerplate/handlers"
-
+	_ "embed"
 	"flag"
 	"log"
+
+	"boilerplate/database"
+	"boilerplate/handlers"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/logger"
 	"github.com/gofiber/fiber/v3/middleware/recover"
 	"github.com/gofiber/fiber/v3/middleware/static"
 )
+
+//go:embed static/public/esa-static.txt
+var staticDemo []byte
 
 var (
 	port = flag.String("port", ":3000", "Port to listen on")
@@ -38,6 +42,13 @@ func main() {
 	// Bind handlers
 	v1.Get("/users", handlers.UserList)
 	v1.Post("/users", handlers.UserCreate)
+
+	// Streaming endpoint (registered before the static wildcard)
+	app.Get("/stream", handlers.Stream)
+	app.Get("/esa-static.txt", func(c fiber.Ctx) error {
+		c.Set(fiber.HeaderContentType, "text/plain; charset=utf-8")
+		return c.Send(staticDemo)
+	})
 
 	// Setup static files
 	app.Get("/*", static.New("./static/public"))

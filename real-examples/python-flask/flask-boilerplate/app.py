@@ -2,12 +2,14 @@
 # Imports
 #----------------------------------------------------------------------------#
 
-from flask import Flask, render_template, request
+from flask import Flask, Response, render_template, request, stream_with_context
 # from flask.ext.sqlalchemy import SQLAlchemy
+import json
 import logging
 from logging import Formatter, FileHandler
 from forms import *
 import os
+import time
 
 #----------------------------------------------------------------------------#
 # App Config.
@@ -67,6 +69,37 @@ def register():
 def forgot():
     form = ForgotForm(request.form)
     return render_template('forms/forgot.html', form=form)
+
+
+@app.route('/stream')
+def stream():
+    try:
+        chunks = int(request.args.get('chunks', 5))
+    except (TypeError, ValueError):
+        chunks = 5
+    chunks = max(1, min(20, chunks))
+
+    try:
+        delay_ms = int(request.args.get('delay_ms', 250))
+    except (TypeError, ValueError):
+        delay_ms = 250
+    delay_ms = max(0, min(1000, delay_ms))
+
+    def generate():
+        for i in range(1, chunks + 1):
+            payload = {'index': i, 'total': chunks}
+            yield 'data: ' + json.dumps(payload, separators=(',', ':')) + '\n\n'
+            if i < chunks:
+                time.sleep(delay_ms / 1000)
+
+    return Response(
+        stream_with_context(generate()),
+        mimetype='text/event-stream',
+        headers={
+            'Cache-Control': 'no-cache',
+            'X-Accel-Buffering': 'no',
+        },
+    )
 
 # Error handlers.
 

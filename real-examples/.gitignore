@@ -30,7 +30,7 @@
 !**/.env.example
 !**/.env.*.example
 !**/.env.dist
-zarf/keys/*.pem
+**/zarf/keys/*.pem
 
 # Logs and OS files
 **/*.log
