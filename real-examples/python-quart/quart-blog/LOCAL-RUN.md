@@ -94,3 +94,14 @@ PYTHONPATH=src .venv/bin/hypercorn --bind 0.0.0.0:8106 blog:app
 - 数据库初始化只在 `src/blog/blog.db` 不存在时执行；删除该文件即可重置数据。
 - 示例为单文件应用，无蓝图/分层，仅适合作为框架最小形态参考，不宜直接作为生产骨架。
 - 固定 Quart 0.22.0 是为了兼容本机 Python 3.12；若运行环境提供 Python 3.13+，可放宽到上游 HEAD 的 0.23.x。
+
+## Mock 接口与去依赖说明
+
+- 去依赖：`src/blog/__init__.py` 移除 `sqlite3`、`g` 与 `DATABASE` 配置，删除 `src/blog/blog.db`、`src/blog/schema.sql`、`init_db`（含 `pyproject.toml` 的 `init_db` 脚本入口），文章改为进程内存列表 `_posts`（列表/创建表单仍可用），`tests/conftest.py` 改为每次清空内存数据。overlay `esa.jsonc` 移除 `buildCommand`（不再执行 `init_db`）；`run-local.sh` 不再建库/建文件，直接 Hypercorn 启动。
+- Mock 接口（`src/blog/__init__.py`，公开 GET 路由）：
+  - `GET /mock/sync`：同步 `def mock_sync()`。Quart 的 `add_url_rule` 会检测非协程视图并通过 `app.sync_to_async` / `quart.utils.run_sync` 包装到线程池执行，因此可直接写同步视图。
+  - `GET /mock/async`：原生 `async def mock_async()`，内部 `await asyncio.sleep(0)`。
+  - `GET /mock/items/<int:item_id>`：同步 `def mock_item(item_id)`，Flask 风格整数路径参数，`1` 返回 item，`9` 返回 404。
+- 验证：`PORT=8371 PYTHONPATH=src .venv/bin/hypercorn --bind 127.0.0.1:8371 blog:app`，实测 `/`、`/create/` 200 `text/html`，`POST /create/` 302 后 `/` 显示新文章；`/mock/sync`、`/mock/async`、`/mock/items/1` 200 `application/json`；`/mock/items/9` 404；已 kill 进程并确认端口释放。
+- 运行时环境变量：仅可选 `PORT`（默认 8106）/`HOST`（默认 0.0.0.0）；无任何数据库或外部服务变量。
+- 行为变化：文章仅保存在进程内，重启后清空（不再落盘 SQLite）；现有 `/`、`/create/` 行为保持一致。

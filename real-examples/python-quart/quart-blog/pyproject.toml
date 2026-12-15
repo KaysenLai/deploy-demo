@@ -13,7 +13,6 @@ pytest = "*"
 pytest-asyncio = "*"
 
 [tool.poetry.scripts]
-init_db = "blog:init_db"
 start = "blog:run"
 
 [tool.pytest.ini_options]
