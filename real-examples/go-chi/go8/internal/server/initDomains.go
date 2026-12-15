@@ -17,11 +17,14 @@ import (
 	"codeberg.org/gmhafiz/go8/internal/domain/health"
 	"codeberg.org/gmhafiz/go8/internal/middleware"
 	"codeberg.org/gmhafiz/go8/internal/utility/respond"
+	"codeberg.org/gmhafiz/go8/third_party/memorystore"
+	"github.com/gmhafiz/scs/v2"
 )
 
 func (s *Server) InitDomains() {
 	s.initVersion()
 	s.initSwagger()
+	s.initMock()
 	s.initAuthentication()
 	s.initAuthor()
 	s.initHealth()
@@ -39,7 +42,7 @@ func (s *Server) initVersion() {
 }
 
 func (s *Server) initHealth() {
-	newHealthRepo := health.NewRepo(s.sqlx)
+	newHealthRepo := health.NewRepo()
 	newHealthUseCase := health.New(newHealthRepo)
 	health.RegisterHTTPEndPoints(s.router, newHealthUseCase)
 }
@@ -65,16 +68,16 @@ func (s *Server) initSwagger() {
 }
 
 func (s *Server) initBook() {
-	newBookRepo := bookRepo.New(s.sqlx)
+	newBookRepo := bookRepo.New(nil)
 	newBookUseCase := bookUseCase.New(newBookRepo)
 	bookHandler.RegisterHTTPEndPoints(s.router, s.validator, newBookUseCase)
 }
 
 func (s *Server) initAuthor() {
-	newAuthorRepo := authorRepo.New(s.ent)
+	newAuthorRepo := authorRepo.New(nil)
 	newLRUCache := authorRepo.NewLRUCache(newAuthorRepo)
-	newRedisCache := authorRepo.NewRedisCache(newAuthorRepo, s.cache)
-	newAuthorSearchRepo := authorRepo.NewSearch(s.ent)
+	newRedisCache := authorRepo.NewRedisCache(newAuthorRepo)
+	newAuthorSearchRepo := authorRepo.NewSearch(nil)
 
 	newAuthorUseCase := authorUseCase.New(
 		s.cfg.Cache,
@@ -87,6 +90,13 @@ func (s *Server) initAuthor() {
 }
 
 func (s *Server) initAuthentication() {
-	repo := authentication.NewRepo(s.ent, s.db, s.session)
+	if s.session == nil {
+		manager := scs.New()
+		store := memorystore.New()
+		manager.Store = store
+		manager.CtxStore = store
+		s.session = manager
+	}
+	repo := authentication.NewRepo(nil, nil, s.session)
 	authentication.RegisterHTTPEndPoints(s.router, s.session, repo)
 }

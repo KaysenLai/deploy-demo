@@ -1,23 +1,16 @@
 package health
 
-import (
-	"github.com/jmoiron/sqlx"
-)
-
+// Repository reports readiness. In the database-free demo it always succeeds.
 type Repository interface {
 	Readiness() error
 }
 
-type repository struct {
-	db *sqlx.DB
-}
+type repository struct{}
 
-func NewRepo(db *sqlx.DB) *repository {
-	return &repository{
-		db: db,
-	}
+func NewRepo() *repository {
+	return &repository{}
 }
 
 func (r *repository) Readiness() error {
-	return r.db.Ping()
+	return nil
 }

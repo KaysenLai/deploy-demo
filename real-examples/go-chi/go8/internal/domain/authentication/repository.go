@@ -6,20 +6,25 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/alexedwards/argon2id"
 	"github.com/gmhafiz/scs/v2"
 
 	"codeberg.org/gmhafiz/go8/ent/gen"
-	"codeberg.org/gmhafiz/go8/ent/gen/session"
-	"codeberg.org/gmhafiz/go8/ent/gen/user"
 )
 
 type repo struct {
 	ent     *gen.Client
 	db      *sql.DB
 	session *scs.SessionManager
+
+	mu       sync.Mutex
+	nextID   uint64
+	users    map[uint64]*gen.User
+	loggedIn map[uint64]bool
 }
 
 var (
@@ -35,62 +40,57 @@ type Repo interface {
 }
 
 func (r *repo) Register(ctx context.Context, firstName, lastName, email, hashedPassword string) error {
-	err := r.ent.User.Create().
-		SetFirstName(firstName).
-		SetLastName(lastName).
-		SetEmail(email).
-		SetPassword(hashedPassword).
-		Exec(ctx)
-	if err != nil {
-		if gen.IsConstraintError(err) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, u := range r.users {
+		if strings.EqualFold(u.Email, email) {
 			return ErrEmailNotAvailable
 		}
-		return err
 	}
-
+	id := r.nextID
+	r.nextID++
+	r.users[id] = &gen.User{
+		ID:        id,
+		FirstName: firstName,
+		LastName:  lastName,
+		Email:     email,
+		Password:  hashedPassword,
+	}
+	_ = ctx
 	return nil
 }
 
-func (r *repo) Login(ctx context.Context, req LoginRequest) (*gen.User, bool, error) {
-	u, err := r.ent.User.Query().Where(user.EmailEqualFold(req.Email)).First(ctx)
-	if err != nil {
-		return nil, false, err
+func (r *repo) Login(_ context.Context, req LoginRequest) (*gen.User, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var found *gen.User
+	for _, u := range r.users {
+		if strings.EqualFold(u.Email, req.Email) {
+			found = u
+			break
+		}
 	}
-
-	match, err := argon2id.ComparePasswordAndHash(req.Password, u.Password)
+	if found == nil {
+		return nil, false, errors.New("user not found")
+	}
+	match, err := argon2id.ComparePasswordAndHash(req.Password, found.Password)
 	if err != nil {
 		return nil, false, errors.New("wrong password is provided")
 	}
-
-	return u, match, nil
+	if match {
+		r.loggedIn[found.ID] = true
+	}
+	copied := *found
+	return &copied, match, nil
 }
 
-func (r *repo) Logout(ctx context.Context, userID uint64) (bool, error) {
-	var found bool
-	rows := r.db.QueryRowContext(ctx, `
-			   SELECT CASE
-			   WHEN EXISTS(SELECT *
-						   FROM sessions
-						   WHERE sessions.user_id = $1)
-				   THEN true
-			   ELSE false
-			   END
-	;
-	`, userID)
-	err := rows.Scan(&found)
-	if err != nil {
-		return false, err
-	}
-
-	if !found {
+func (r *repo) Logout(_ context.Context, userID uint64) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.loggedIn[userID] {
 		return false, ErrNotLoggedIn
 	}
-
-	_, err = r.ent.Session.Delete().Where(session.UserIDEQ(userID)).Exec(ctx)
-	if err != nil {
-		return false, err
-	}
-
+	delete(r.loggedIn, userID)
 	return true, nil
 }
 
@@ -99,20 +99,24 @@ func (r *repo) Csrf(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-
+	if r.session == nil || r.session.CtxStore == nil {
+		return token, nil
+	}
 	err = r.session.CtxStore.CommitCtx(ctx, token, []byte("csrf_token"), time.Now().Add(r.session.Lifetime))
 	if err != nil {
 		return "", err
 	}
-
 	return token, nil
 }
 
 func NewRepo(ent *gen.Client, db *sql.DB, manager *scs.SessionManager) *repo {
 	return &repo{
-		ent:     ent,
-		db:      db,
-		session: manager,
+		ent:      ent,
+		db:       db,
+		session:  manager,
+		nextID:   1,
+		users:    make(map[uint64]*gen.User),
+		loggedIn: make(map[uint64]bool),
 	}
 }
 

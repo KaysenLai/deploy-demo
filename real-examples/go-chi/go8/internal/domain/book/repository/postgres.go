@@ -4,7 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
+	"sort"
+	"strings"
+	"sync"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 
@@ -22,8 +25,11 @@ type Book interface {
 	Search(ctx context.Context, req *book.Filter) ([]*book.Schema, error)
 }
 
+// bookRepository keeps books in memory for the database-free demo.
 type bookRepository struct {
-	db *sqlx.DB
+	mu     sync.RWMutex
+	nextID uint64
+	books  map[uint64]*book.Schema
 }
 
 const (
@@ -37,94 +43,151 @@ const (
 	SearchBooksPaginate     = "SELECT * FROM books where title like '%' || '%' || $1 || '%' || '%' and description like '%'|| $2 || '%' ORDER BY published_date DESC LIMIT $3 OFFSET $4"
 )
 
-func New(db *sqlx.DB) *bookRepository {
-	return &bookRepository{db: db}
-}
-
-func (r *bookRepository) Create(ctx context.Context, req *book.CreateRequest) (bookID uint64, err error) {
-	if err = r.db.QueryRowContext(ctx, InsertIntoBooks, req.Title, req.PublishedDate, req.ImageURL, req.Description).Scan(&bookID); err != nil {
-		return 0, errors.New("repository.Book.Create")
+func New(_ *sqlx.DB) *bookRepository {
+	return &bookRepository{
+		nextID: 1,
+		books:  make(map[uint64]*book.Schema),
 	}
-
-	return bookID, nil
 }
 
-func (r *bookRepository) List(ctx context.Context, f *book.Filter) ([]*book.Schema, error) {
+func parseDate(value string) time.Time {
+	for _, layout := range []string{time.RFC3339, "2006-01-02", "2006-01-02T15:04:05"} {
+		if t, err := time.Parse(layout, value); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
+}
+
+func cloneBook(b *book.Schema) *book.Schema {
+	if b == nil {
+		return nil
+	}
+	c := *b
+	return &c
+}
+
+func paginate(items []*book.Schema, limit, offset int, disablePaging bool) []*book.Schema {
+	if disablePaging {
+		return items
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	if offset >= len(items) {
+		return []*book.Schema{}
+	}
+	if limit <= 0 {
+		limit = len(items)
+	}
+	end := offset + limit
+	if end > len(items) {
+		end = len(items)
+	}
+	return items[offset:end]
+}
+
+func (r *bookRepository) Create(_ context.Context, req *book.CreateRequest) (uint64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := time.Now().UTC()
+	id := r.nextID
+	r.nextID++
+	r.books[id] = &book.Schema{
+		ID:            id,
+		Title:         req.Title,
+		PublishedDate: parseDate(req.PublishedDate),
+		ImageURL:      req.ImageURL,
+		Description:   req.Description,
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	return id, nil
+}
+
+func sortedBooks(m map[uint64]*book.Schema) []*book.Schema {
+	ids := make([]uint64, 0, len(m))
+	for id := range m {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] > ids[j] })
+	list := make([]*book.Schema, 0, len(ids))
+	for _, id := range ids {
+		list = append(list, cloneBook(m[id]))
+	}
+	return list
+}
+
+func (r *bookRepository) List(_ context.Context, f *book.Filter) ([]*book.Schema, error) {
 	if f == nil {
 		return nil, errors.New("filter cannot be nil")
 	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	all := sortedBooks(r.books)
 	if f.Base.DisablePaging {
-		var books []*book.Schema
-		err := r.db.SelectContext(ctx, &books, SelectFromBooks)
-		if err != nil {
-			return nil, message.ErrFetchingBook
-		}
-
-		return books, nil
-	} else {
-		var books []*book.Schema
-		err := r.db.SelectContext(ctx, &books, SelectFromBooksPaginate, f.Base.Limit, f.Base.Offset)
-		if err != nil {
-			return nil, message.ErrFetchingBook
-		}
-		return books, nil
+		return all, nil
 	}
+	return paginate(all, f.Base.Limit, f.Base.Offset, false), nil
 }
 
-func (r *bookRepository) Read(ctx context.Context, bookID uint64) (*book.Schema, error) {
-	var b book.Schema
-	err := r.db.GetContext(ctx, &b, SelectBookByID, bookID)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, message.ErrBadRequest
-		}
-		return nil, err
+func (r *bookRepository) Read(_ context.Context, bookID uint64) (*book.Schema, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	b, ok := r.books[bookID]
+	if !ok {
+		return nil, sql.ErrNoRows
 	}
-
-	return &b, err
+	return cloneBook(b), nil
 }
 
-func (r *bookRepository) Update(ctx context.Context, book *book.UpdateRequest) error {
-	var returnedID int
-
-	err := r.db.QueryRowContext(ctx, UpdateBook,
-		book.Title,
-		book.Description,
-		book.PublishedDate,
-		book.ImageURL,
-		book.ID,
-	).Scan(&returnedID)
-	if err != nil {
-		return err
+func (r *bookRepository) Update(_ context.Context, req *book.UpdateRequest) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	b, ok := r.books[req.ID]
+	if !ok {
+		return sql.ErrNoRows
 	}
-
+	b.Title = req.Title
+	b.Description = req.Description
+	b.PublishedDate = parseDate(req.PublishedDate)
+	b.ImageURL = req.ImageURL
+	b.UpdatedAt = time.Now().UTC()
 	return nil
 }
 
-func (r *bookRepository) Delete(ctx context.Context, bookID uint64) error {
-	var returnedID int
-	err := r.db.QueryRowContext(ctx, DeleteByID, bookID).Scan(&returnedID)
-	if err != nil {
-		return fmt.Errorf("ID not found: %w", err)
+func (r *bookRepository) Delete(_ context.Context, bookID uint64) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.books[bookID]; !ok {
+		return errors.New("ID not found")
 	}
-
+	delete(r.books, bookID)
 	return nil
 }
 
-func (r *bookRepository) Search(ctx context.Context, f *book.Filter) ([]*book.Schema, error) {
+func (r *bookRepository) Search(_ context.Context, f *book.Filter) ([]*book.Schema, error) {
 	if f == nil {
 		return nil, errors.New("filter cannot be nil")
 	}
-	var books []*book.Schema
-	err := r.db.SelectContext(ctx, &books, SearchBooksPaginate,
-		f.Title,
-		f.Description,
-		f.Base.Limit,
-		f.Base.Offset,
-	)
-	if err != nil {
-		return nil, err
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	title := strings.ToLower(strings.TrimSpace(f.Title))
+	desc := strings.ToLower(strings.TrimSpace(f.Description))
+	matches := make([]*book.Schema, 0)
+	for _, b := range sortedBooks(r.books) {
+		if title != "" && !strings.Contains(strings.ToLower(b.Title), title) {
+			continue
+		}
+		if desc != "" && !strings.Contains(strings.ToLower(b.Description), desc) {
+			continue
+		}
+		matches = append(matches, b)
 	}
-
-	return books, nil
+	sort.SliceStable(matches, func(i, j int) bool {
+		return matches[i].PublishedDate.After(matches[j].PublishedDate)
+	})
+	return paginate(matches, f.Base.Limit, f.Base.Offset, f.Base.DisablePaging), nil
 }
+
+var _ = message.ErrFetchingBook
