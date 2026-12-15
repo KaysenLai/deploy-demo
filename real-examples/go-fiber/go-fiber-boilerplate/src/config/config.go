@@ -1,6 +1,10 @@
 package config
 
 import (
+	"os"
+	"strconv"
+	"strings"
+
 	"app/src/utils"
 
 	"github.com/spf13/viper"
@@ -10,21 +14,11 @@ var (
 	IsProd              bool
 	AppHost             string
 	AppPort             int
-	DBHost              string
-	DBUser              string
-	DBPassword          string
-	DBName              string
-	DBPort              int
 	JWTSecret           string
 	JWTAccessExp        int
 	JWTRefreshExp       int
 	JWTResetPasswordExp int
 	JWTVerifyEmailExp   int
-	SMTPHost            string
-	SMTPPort            int
-	SMTPUsername        string
-	SMTPPassword        string
-	EmailFrom           string
 	GoogleClientID      string
 	GoogleClientSecret  string
 	RedirectURL         string
@@ -33,33 +27,47 @@ var (
 func init() {
 	loadConfig()
 
-	// server configuration
+	// server configuration (bind all interfaces by default)
 	IsProd = viper.GetString("APP_ENV") == "prod"
 	AppHost = viper.GetString("APP_HOST")
+	if AppHost == "" {
+		AppHost = "0.0.0.0"
+	}
 	AppPort = viper.GetInt("APP_PORT")
+	if AppPort == 0 {
+		if p := strings.TrimPrefix(strings.TrimSpace(os.Getenv("PORT")), ":"); p != "" {
+			if parsed, err := strconv.Atoi(p); err == nil && parsed > 0 {
+				AppPort = parsed
+			}
+		}
+	}
+	if AppPort == 0 {
+		AppPort = 3000
+	}
 
-	// database configuration
-	DBHost = viper.GetString("DB_HOST")
-	DBUser = viper.GetString("DB_USER")
-	DBPassword = viper.GetString("DB_PASSWORD")
-	DBName = viper.GetString("DB_NAME")
-	DBPort = viper.GetInt("DB_PORT")
-
-	// jwt configuration
+	// jwt configuration (local placeholders; no external dependency)
 	JWTSecret = viper.GetString("JWT_SECRET")
+	if JWTSecret == "" {
+		JWTSecret = "local-dev-jwt-secret-not-for-production"
+	}
 	JWTAccessExp = viper.GetInt("JWT_ACCESS_EXP_MINUTES")
+	if JWTAccessExp == 0 {
+		JWTAccessExp = 30
+	}
 	JWTRefreshExp = viper.GetInt("JWT_REFRESH_EXP_DAYS")
+	if JWTRefreshExp == 0 {
+		JWTRefreshExp = 30
+	}
 	JWTResetPasswordExp = viper.GetInt("JWT_RESET_PASSWORD_EXP_MINUTES")
+	if JWTResetPasswordExp == 0 {
+		JWTResetPasswordExp = 10
+	}
 	JWTVerifyEmailExp = viper.GetInt("JWT_VERIFY_EMAIL_EXP_MINUTES")
+	if JWTVerifyEmailExp == 0 {
+		JWTVerifyEmailExp = 10
+	}
 
-	// SMTP configuration
-	SMTPHost = viper.GetString("SMTP_HOST")
-	SMTPPort = viper.GetInt("SMTP_PORT")
-	SMTPUsername = viper.GetString("SMTP_USERNAME")
-	SMTPPassword = viper.GetString("SMTP_PASSWORD")
-	EmailFrom = viper.GetString("EMAIL_FROM")
-
-	// oauth2 configuration
+	// oauth2 placeholders (google login callback is disabled locally)
 	GoogleClientID = viper.GetString("GOOGLE_CLIENT_ID")
 	GoogleClientSecret = viper.GetString("GOOGLE_CLIENT_SECRET")
 	RedirectURL = viper.GetString("REDIRECT_URL")
@@ -76,9 +84,10 @@ func loadConfig() {
 
 		if err := viper.ReadInConfig(); err == nil {
 			utils.Log.Infof("Config file loaded from %s", path)
-			return
+			break
 		}
 	}
 
-	utils.Log.Error("Failed to load any config file")
+	// allow environment variables to override configuration
+	viper.AutomaticEnv()
 }

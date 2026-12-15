@@ -1,12 +1,10 @@
 package service
 
 import (
-	"app/src/config"
 	"app/src/utils"
 	"fmt"
 
 	"github.com/sirupsen/logrus"
-	"gopkg.in/gomail.v2"
 )
 
 type EmailService interface {
@@ -16,41 +14,21 @@ type EmailService interface {
 }
 
 type emailService struct {
-	Log    *logrus.Logger
-	Dialer *gomail.Dialer
+	Log *logrus.Logger
 }
 
+// NewEmailService returns a no-op in-memory email service (no SMTP connection).
 func NewEmailService() EmailService {
-	return &emailService{
-		Log: utils.Log,
-		Dialer: gomail.NewDialer(
-			config.SMTPHost,
-			config.SMTPPort,
-			config.SMTPUsername,
-			config.SMTPPassword,
-		),
-	}
+	return &emailService{Log: utils.Log}
 }
 
 func (s *emailService) SendEmail(to, subject, body string) error {
-	mailer := gomail.NewMessage()
-	mailer.SetHeader("From", config.EmailFrom)
-	mailer.SetHeader("To", to)
-	mailer.SetHeader("Subject", subject)
-	mailer.SetBody("text/plain", body)
-
-	if err := s.Dialer.DialAndSend(mailer); err != nil {
-		s.Log.Errorf("Failed to send email: %v", err)
-		return err
-	}
-
+	s.Log.Infof("mock email skipped (no SMTP configured): to=%s subject=%s", to, subject)
 	return nil
 }
 
 func (s *emailService) SendResetPasswordEmail(to, token string) error {
 	subject := "Reset password"
-
-	// TODO: replace this url with the link to the reset password page of your front-end app
 	resetPasswordURL := fmt.Sprintf("http://link-to-app/reset-password?token=%s", token)
 	body := fmt.Sprintf(`Dear user,
 
@@ -62,8 +40,6 @@ If you did not request any password resets, then ignore this email.`, resetPassw
 
 func (s *emailService) SendVerificationEmail(to, token string) error {
 	subject := "Email Verification"
-
-	// TODO: replace this url with the link to the email verification page of your front-end app
 	verificationEmailURL := fmt.Sprintf("http://link-to-app/verify-email?token=%s", token)
 	body := fmt.Sprintf(`Dear user,
 

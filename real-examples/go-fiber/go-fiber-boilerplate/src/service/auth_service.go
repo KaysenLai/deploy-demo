@@ -2,16 +2,18 @@ package service
 
 import (
 	"app/src/config"
+	"app/src/database"
 	"app/src/model"
 	"app/src/response"
 	"app/src/utils"
 	"app/src/validation"
 	"errors"
+	"time"
 
 	"github.com/go-playground/validator/v10"
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
-	"gorm.io/gorm"
 )
 
 type AuthService interface {
@@ -25,18 +27,18 @@ type AuthService interface {
 
 type authService struct {
 	Log          *logrus.Logger
-	DB           *gorm.DB
+	Store        *database.Store
 	Validate     *validator.Validate
 	UserService  UserService
 	TokenService TokenService
 }
 
 func NewAuthService(
-	db *gorm.DB, validate *validator.Validate, userService UserService, tokenService TokenService,
+	store *database.Store, validate *validator.Validate, userService UserService, tokenService TokenService,
 ) AuthService {
 	return &authService{
 		Log:          utils.Log,
-		DB:           db,
+		Store:        store,
 		Validate:     validate,
 		UserService:  userService,
 		TokenService: tokenService,
@@ -54,22 +56,26 @@ func (s *authService) Register(c *fiber.Ctx, req *validation.Register) (*model.U
 		return nil, err
 	}
 
+	now := time.Now()
 	user := &model.User{
-		Name:     req.Name,
-		Email:    req.Email,
-		Password: hashedPassword,
+		ID:        uuid.New(),
+		Name:      req.Name,
+		Email:     req.Email,
+		Password:  hashedPassword,
+		Role:      "user",
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
 
-	result := s.DB.WithContext(c.Context()).Create(user)
-	if errors.Is(result.Error, gorm.ErrDuplicatedKey) {
-		return nil, fiber.NewError(fiber.StatusConflict, "Email already taken")
+	if err := s.Store.CreateUser(user); err != nil {
+		if errors.Is(err, database.ErrDuplicatedKey) {
+			return nil, fiber.NewError(fiber.StatusConflict, "Email already taken")
+		}
+		s.Log.Errorf("Failed create user: %+v", err)
+		return nil, err
 	}
 
-	if result.Error != nil {
-		s.Log.Errorf("Failed create user: %+v", result.Error)
-	}
-
-	return user, result.Error
+	return user, nil
 }
 
 func (s *authService) Login(c *fiber.Ctx, req *validation.Login) (*model.User, error) {
@@ -99,9 +105,7 @@ func (s *authService) Logout(c *fiber.Ctx, req *validation.Logout) error {
 		return fiber.NewError(fiber.StatusNotFound, "Token not found")
 	}
 
-	err = s.TokenService.DeleteToken(c, config.TokenTypeRefresh, token.UserID.String())
-
-	return err
+	return s.TokenService.DeleteToken(c, config.TokenTypeRefresh, token.UserID.String())
 }
 
 func (s *authService) RefreshAuth(c *fiber.Ctx, req *validation.RefreshToken) (*response.Tokens, error) {
@@ -124,7 +128,7 @@ func (s *authService) RefreshAuth(c *fiber.Ctx, req *validation.RefreshToken) (*
 		return nil, fiber.ErrInternalServerError
 	}
 
-	return newTokens, err
+	return newTokens, nil
 }
 
 func (s *authService) ResetPassword(c *fiber.Ctx, query *validation.Token, req *validation.UpdatePassOrVerify) error {
@@ -146,11 +150,7 @@ func (s *authService) ResetPassword(c *fiber.Ctx, query *validation.Token, req *
 		return errUpdate
 	}
 
-	if errToken := s.TokenService.DeleteToken(c, config.TokenTypeResetPassword, user.ID.String()); errToken != nil {
-		return errToken
-	}
-
-	return nil
+	return s.TokenService.DeleteToken(c, config.TokenTypeResetPassword, user.ID.String())
 }
 
 func (s *authService) VerifyEmail(c *fiber.Ctx, query *validation.Token) error {
@@ -176,9 +176,5 @@ func (s *authService) VerifyEmail(c *fiber.Ctx, query *validation.Token) error {
 		VerifiedEmail: true,
 	}
 
-	if errUpdate := s.UserService.UpdatePassOrVerify(c, updateBody, user.ID.String()); errUpdate != nil {
-		return errUpdate
-	}
-
-	return nil
+	return s.UserService.UpdatePassOrVerify(c, updateBody, user.ID.String())
 }

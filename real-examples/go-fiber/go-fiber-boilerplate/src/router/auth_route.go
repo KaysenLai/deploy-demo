@@ -1,7 +1,6 @@
 package router
 
 import (
-	"app/src/config"
 	"app/src/controller"
 	m "app/src/middleware"
 	"app/src/service"
@@ -14,8 +13,6 @@ func AuthRoutes(
 	t service.TokenService, e service.EmailService,
 ) {
 	authController := controller.NewAuthController(a, u, t, e)
-	config.GoogleConfig()
-
 	auth := v1.Group("/auth")
 
 	auth.Post("/register", authController.Register)

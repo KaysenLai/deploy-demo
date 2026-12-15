@@ -2,10 +2,12 @@ package service
 
 import (
 	"app/src/config"
+	"app/src/database"
 	"app/src/model"
 	res "app/src/response"
 	"app/src/utils"
 	"app/src/validation"
+	"errors"
 	"time"
 
 	"github.com/go-playground/validator/v10"
@@ -13,7 +15,6 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
-	"gorm.io/gorm"
 )
 
 type TokenService interface {
@@ -29,15 +30,15 @@ type TokenService interface {
 
 type tokenService struct {
 	Log         *logrus.Logger
-	DB          *gorm.DB
+	Store       *database.Store
 	Validate    *validator.Validate
 	UserService UserService
 }
 
-func NewTokenService(db *gorm.DB, validate *validator.Validate, userService UserService) TokenService {
+func NewTokenService(store *database.Store, validate *validator.Validate, userService UserService) TokenService {
 	return &tokenService{
 		Log:         utils.Log,
-		DB:          db,
+		Store:       store,
 		Validate:    validate,
 		UserService: userService,
 	}
@@ -60,46 +61,40 @@ func (s *tokenService) SaveToken(c *fiber.Ctx, token, userID, tokenType string, 
 		return err
 	}
 
+	userUUID, err := uuid.Parse(userID)
+	if err != nil {
+		return err
+	}
+
 	tokenDoc := &model.Token{
+		ID:      uuid.New(),
 		Token:   token,
-		UserID:  uuid.MustParse(userID),
+		UserID:  userUUID,
 		Type:    tokenType,
 		Expires: expires,
 	}
 
-	result := s.DB.WithContext(c.Context()).Create(tokenDoc)
-
-	if result.Error != nil {
-		s.Log.Errorf("Failed save token: %+v", result.Error)
+	if err := s.Store.CreateToken(tokenDoc); err != nil {
+		s.Log.Errorf("Failed save token: %+v", err)
+		return err
 	}
-
-	return result.Error
+	return nil
 }
 
 func (s *tokenService) DeleteToken(c *fiber.Ctx, tokenType string, userID string) error {
-	tokenDoc := new(model.Token)
-
-	result := s.DB.WithContext(c.Context()).
-		Where("type = ? AND user_id = ?", tokenType, userID).
-		Delete(tokenDoc)
-
-	if result.Error != nil {
-		s.Log.Errorf("Failed to delete token: %+v", result.Error)
+	if err := s.Store.DeleteTokensByTypeAndUser(tokenType, userID); err != nil {
+		s.Log.Errorf("Failed to delete token: %+v", err)
+		return err
 	}
-
-	return result.Error
+	return nil
 }
 
 func (s *tokenService) DeleteAllToken(c *fiber.Ctx, userID string) error {
-	tokenDoc := new(model.Token)
-
-	result := s.DB.WithContext(c.Context()).Where("user_id = ?", userID).Delete(tokenDoc)
-
-	if result.Error != nil {
-		s.Log.Errorf("Failed to delete all token: %+v", result.Error)
+	if err := s.Store.DeleteTokensByUser(userID); err != nil {
+		s.Log.Errorf("Failed to delete all token: %+v", err)
+		return err
 	}
-
-	return result.Error
+	return nil
 }
 
 func (s *tokenService) GetTokenByUserID(c *fiber.Ctx, tokenStr string) (*model.Token, error) {
@@ -108,15 +103,15 @@ func (s *tokenService) GetTokenByUserID(c *fiber.Ctx, tokenStr string) (*model.T
 		return nil, err
 	}
 
-	tokenDoc := new(model.Token)
-
-	result := s.DB.WithContext(c.Context()).
-		Where("token = ? AND user_id = ?", tokenStr, userID).
-		First(tokenDoc)
-
-	if result.Error != nil {
-		s.Log.Errorf("Failed get token by user id: %+v", err)
-		return nil, result.Error
+	tokenDoc, err := s.Store.GetTokenByToken(tokenStr)
+	if err != nil {
+		if errors.Is(err, database.ErrNotFound) {
+			return nil, errors.New("token not found")
+		}
+		return nil, err
+	}
+	if tokenDoc.UserID.String() != userID {
+		return nil, errors.New("token not found")
 	}
 
 	return tokenDoc, nil

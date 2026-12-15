@@ -1,15 +1,17 @@
 package service
 
 import (
+	"app/src/database"
 	"app/src/model"
 	"app/src/utils"
 	"app/src/validation"
 	"errors"
+	"time"
 
 	"github.com/go-playground/validator/v10"
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
-	"gorm.io/gorm"
 )
 
 type UserService interface {
@@ -25,79 +27,59 @@ type UserService interface {
 
 type userService struct {
 	Log      *logrus.Logger
-	DB       *gorm.DB
+	Store    *database.Store
 	Validate *validator.Validate
 }
 
-func NewUserService(db *gorm.DB, validate *validator.Validate) UserService {
+func NewUserService(store *database.Store, validate *validator.Validate) UserService {
 	return &userService{
 		Log:      utils.Log,
-		DB:       db,
+		Store:    store,
 		Validate: validate,
 	}
 }
 
 func (s *userService) GetUsers(c *fiber.Ctx, params *validation.QueryUser) ([]model.User, int64, error) {
-	var users []model.User
-	var totalResults int64
-
 	if err := s.Validate.Struct(params); err != nil {
 		return nil, 0, err
 	}
 
 	offset := (params.Page - 1) * params.Limit
-	query := s.DB.WithContext(c.Context()).Order("created_at asc")
-
-	if search := params.Search; search != "" {
-		query = query.Where("name LIKE ? OR email LIKE ? OR role LIKE ?",
-			"%"+search+"%", "%"+search+"%", "%"+search+"%")
+	users, total, err := s.Store.GetUsers(params.Search, offset, params.Limit)
+	if err != nil {
+		s.Log.Errorf("Failed to search users: %+v", err)
+		return nil, 0, err
 	}
 
-	result := query.Find(&users).Count(&totalResults)
-	if result.Error != nil {
-		s.Log.Errorf("Failed to search users: %+v", result.Error)
-		return nil, 0, result.Error
-	}
-
-	result = query.Limit(params.Limit).Offset(offset).Find(&users)
-	if result.Error != nil {
-		s.Log.Errorf("Failed to get all users: %+v", result.Error)
-		return nil, 0, result.Error
-	}
-
-	return users, totalResults, result.Error
+	return users, total, nil
 }
 
 func (s *userService) GetUserByID(c *fiber.Ctx, id string) (*model.User, error) {
-	user := new(model.User)
-
-	result := s.DB.WithContext(c.Context()).First(user, "id = ?", id)
-
-	if errors.Is(result.Error, gorm.ErrRecordNotFound) {
+	userID, err := uuid.Parse(id)
+	if err != nil {
 		return nil, fiber.NewError(fiber.StatusNotFound, "User not found")
 	}
-
-	if result.Error != nil {
-		s.Log.Errorf("Failed get user by id: %+v", result.Error)
+	user, err := s.Store.GetUserByID(userID)
+	if err != nil {
+		if errors.Is(err, database.ErrNotFound) {
+			return nil, fiber.NewError(fiber.StatusNotFound, "User not found")
+		}
+		s.Log.Errorf("Failed get user by id: %+v", err)
+		return nil, err
 	}
-
-	return user, result.Error
+	return user, nil
 }
 
 func (s *userService) GetUserByEmail(c *fiber.Ctx, email string) (*model.User, error) {
-	user := new(model.User)
-
-	result := s.DB.WithContext(c.Context()).Where("email = ?", email).First(user)
-
-	if errors.Is(result.Error, gorm.ErrRecordNotFound) {
-		return nil, fiber.NewError(fiber.StatusNotFound, "User not found")
+	user, err := s.Store.GetUserByEmail(email)
+	if err != nil {
+		if errors.Is(err, database.ErrNotFound) {
+			return nil, fiber.NewError(fiber.StatusNotFound, "User not found")
+		}
+		s.Log.Errorf("Failed get user by email: %+v", err)
+		return nil, err
 	}
-
-	if result.Error != nil {
-		s.Log.Errorf("Failed get user by email: %+v", result.Error)
-	}
-
-	return user, result.Error
+	return user, nil
 }
 
 func (s *userService) CreateUser(c *fiber.Ctx, req *validation.CreateUser) (*model.User, error) {
@@ -111,24 +93,26 @@ func (s *userService) CreateUser(c *fiber.Ctx, req *validation.CreateUser) (*mod
 		return nil, err
 	}
 
+	now := time.Now()
 	user := &model.User{
-		Name:     req.Name,
-		Email:    req.Email,
-		Password: hashedPassword,
-		Role:     req.Role,
+		ID:        uuid.New(),
+		Name:      req.Name,
+		Email:     req.Email,
+		Password:  hashedPassword,
+		Role:      req.Role,
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
 
-	result := s.DB.WithContext(c.Context()).Create(user)
-
-	if errors.Is(result.Error, gorm.ErrDuplicatedKey) {
-		return nil, fiber.NewError(fiber.StatusConflict, "Email is already in use")
+	if err := s.Store.CreateUser(user); err != nil {
+		if errors.Is(err, database.ErrDuplicatedKey) {
+			return nil, fiber.NewError(fiber.StatusConflict, "Email is already in use")
+		}
+		s.Log.Errorf("Failed to create user: %+v", err)
+		return nil, err
 	}
 
-	if result.Error != nil {
-		s.Log.Errorf("Failed to create user: %+v", result.Error)
-	}
-
-	return user, result.Error
+	return user, nil
 }
 
 func (s *userService) UpdateUser(c *fiber.Ctx, req *validation.UpdateUser, id string) (*model.User, error) {
@@ -140,40 +124,37 @@ func (s *userService) UpdateUser(c *fiber.Ctx, req *validation.UpdateUser, id st
 		return nil, fiber.NewError(fiber.StatusBadRequest, "Invalid Request")
 	}
 
+	userID, err := uuid.Parse(id)
+	if err != nil {
+		return nil, fiber.NewError(fiber.StatusNotFound, "User not found")
+	}
+	user, err := s.Store.GetUserByID(userID)
+	if err != nil {
+		return nil, fiber.NewError(fiber.StatusNotFound, "User not found")
+	}
+
+	if req.Name != "" {
+		user.Name = req.Name
+	}
+	if req.Email != "" {
+		user.Email = req.Email
+	}
 	if req.Password != "" {
 		hashedPassword, err := utils.HashPassword(req.Password)
 		if err != nil {
 			return nil, err
 		}
-		req.Password = hashedPassword
+		user.Password = hashedPassword
 	}
 
-	updateBody := &model.User{
-		Name:     req.Name,
-		Password: req.Password,
-		Email:    req.Email,
-	}
-
-	result := s.DB.WithContext(c.Context()).Where("id = ?", id).Updates(updateBody)
-
-	if errors.Is(result.Error, gorm.ErrDuplicatedKey) {
-		return nil, fiber.NewError(fiber.StatusConflict, "Email is already in use")
-	}
-
-	if result.RowsAffected == 0 {
-		return nil, fiber.NewError(fiber.StatusNotFound, "User not found")
-	}
-
-	if result.Error != nil {
-		s.Log.Errorf("Failed to update user: %+v", result.Error)
-	}
-
-	user, err := s.GetUserByID(c, id)
-	if err != nil {
+	if err := s.Store.SaveUser(user); err != nil {
+		if errors.Is(err, database.ErrDuplicatedKey) {
+			return nil, fiber.NewError(fiber.StatusConflict, "Email is already in use")
+		}
 		return nil, err
 	}
 
-	return user, result.Error
+	return user, nil
 }
 
 func (s *userService) UpdatePassOrVerify(c *fiber.Ctx, req *validation.UpdatePassOrVerify, id string) error {
@@ -185,46 +166,42 @@ func (s *userService) UpdatePassOrVerify(c *fiber.Ctx, req *validation.UpdatePas
 		return fiber.NewError(fiber.StatusBadRequest, "Invalid Request")
 	}
 
+	userID, err := uuid.Parse(id)
+	if err != nil {
+		return fiber.NewError(fiber.StatusNotFound, "User not found")
+	}
+	user, err := s.Store.GetUserByID(userID)
+	if err != nil {
+		return fiber.NewError(fiber.StatusNotFound, "User not found")
+	}
+
 	if req.Password != "" {
 		hashedPassword, err := utils.HashPassword(req.Password)
 		if err != nil {
 			return err
 		}
-		req.Password = hashedPassword
+		user.Password = hashedPassword
+	}
+	if req.VerifiedEmail {
+		user.VerifiedEmail = true
 	}
 
-	updateBody := &model.User{
-		Password:      req.Password,
-		VerifiedEmail: req.VerifiedEmail,
-	}
-
-	result := s.DB.WithContext(c.Context()).Where("id = ?", id).Updates(updateBody)
-
-	if result.RowsAffected == 0 {
-		return fiber.NewError(fiber.StatusNotFound, "User not found")
-	}
-
-	if result.Error != nil {
-		s.Log.Errorf("Failed to update user password or verifiedEmail: %+v", result.Error)
-	}
-
-	return result.Error
+	return s.Store.SaveUser(user)
 }
 
 func (s *userService) DeleteUser(c *fiber.Ctx, id string) error {
-	user := new(model.User)
-
-	result := s.DB.WithContext(c.Context()).Delete(user, "id = ?", id)
-
-	if result.RowsAffected == 0 {
+	userID, err := uuid.Parse(id)
+	if err != nil {
 		return fiber.NewError(fiber.StatusNotFound, "User not found")
 	}
-
-	if result.Error != nil {
-		s.Log.Errorf("Failed to delete user: %+v", result.Error)
+	if err := s.Store.DeleteUser(userID); err != nil {
+		if errors.Is(err, database.ErrNotFound) {
+			return fiber.NewError(fiber.StatusNotFound, "User not found")
+		}
+		s.Log.Errorf("Failed to delete user: %+v", err)
+		return err
 	}
-
-	return result.Error
+	return nil
 }
 
 func (s *userService) CreateGoogleUser(c *fiber.Ctx, req *validation.GoogleLogin) (*model.User, error) {
@@ -232,31 +209,33 @@ func (s *userService) CreateGoogleUser(c *fiber.Ctx, req *validation.GoogleLogin
 		return nil, err
 	}
 
-	userFromDB, err := s.GetUserByEmail(c, req.Email)
+	user, err := s.Store.GetUserByEmail(req.Email)
 	if err != nil {
-		if err.Error() == "User not found" {
-			user := &model.User{
-				Name:          req.Name,
-				Email:         req.Email,
-				VerifiedEmail: req.VerifiedEmail,
-			}
-
-			if createErr := s.DB.WithContext(c.Context()).Create(user).Error; createErr != nil {
-				s.Log.Errorf("Failed to create user: %+v", createErr)
-				return nil, createErr
-			}
-
-			return user, nil
+		if !errors.Is(err, database.ErrNotFound) {
+			return nil, err
 		}
+		now := time.Now()
+		user = &model.User{
+			ID:            uuid.New(),
+			Name:          req.Name,
+			Email:         req.Email,
+			VerifiedEmail: req.VerifiedEmail,
+			Role:          "user",
+			CreatedAt:     now,
+			UpdatedAt:     now,
+		}
+		if err := s.Store.CreateUser(user); err != nil {
+			s.Log.Errorf("Failed to create user: %+v", err)
+			return nil, err
+		}
+		return user, nil
+	}
 
+	user.VerifiedEmail = req.VerifiedEmail
+	if err := s.Store.SaveUser(user); err != nil {
+		s.Log.Errorf("Failed to update user: %+v", err)
 		return nil, err
 	}
 
-	userFromDB.VerifiedEmail = req.VerifiedEmail
-	if updateErr := s.DB.WithContext(c.Context()).Save(userFromDB).Error; updateErr != nil {
-		s.Log.Errorf("Failed to update user: %+v", updateErr)
-		return nil, updateErr
-	}
-
-	return userFromDB, nil
+	return user, nil
 }

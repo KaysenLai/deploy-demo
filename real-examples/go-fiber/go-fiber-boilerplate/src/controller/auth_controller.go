@@ -1,18 +1,12 @@
 package controller
 
 import (
-	"app/src/config"
 	"app/src/model"
 	"app/src/response"
 	"app/src/service"
 	"app/src/validation"
-	"context"
-	"encoding/json"
-	"io"
-	"net/http"
 
 	"github.com/gofiber/fiber/v2"
-	"github.com/google/uuid"
 )
 
 type AuthController struct {
@@ -281,83 +275,11 @@ func (a *AuthController) VerifyEmail(c *fiber.Ctx) error {
 // @Router       /auth/google [get]
 // @Success      200  {object}  example.GoogleLoginResponse
 func (a *AuthController) GoogleLogin(c *fiber.Ctx) error {
-	// Generate a random state
-	state := uuid.New().String()
-
-	c.Cookie(&fiber.Cookie{
-		Name:   "oauth_state",
-		Value:  state,
-		MaxAge: 30,
-	})
-
-	url := config.AppConfig.GoogleLoginConfig.AuthCodeURL(state)
-
-	return c.Status(fiber.StatusSeeOther).Redirect(url)
+	// External OAuth is disabled in the local mock environment.
+	return fiber.NewError(fiber.StatusNotImplemented, "google oauth disabled in local mock")
 }
 
 func (a *AuthController) GoogleCallback(c *fiber.Ctx) error {
-	state := c.Query("state")
-	storedState := c.Cookies("oauth_state")
-
-	if state != storedState {
-		return fiber.NewError(fiber.StatusUnauthorized, "States don't Match!")
-	}
-
-	code := c.Query("code")
-	googlecon := config.GoogleConfig()
-
-	token, err := googlecon.Exchange(context.Background(), code)
-	if err != nil {
-		return err
-	}
-
-	req, err := http.NewRequestWithContext(
-		c.Context(), http.MethodGet,
-		"https://www.googleapis.com/oauth2/v2/userinfo?access_token="+token.AccessToken,
-		nil,
-	)
-	if err != nil {
-		return err
-	}
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-
-	userData, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return err
-	}
-
-	googleUser := new(validation.GoogleLogin)
-	if errJSON := json.Unmarshal(userData, googleUser); errJSON != nil {
-		return errJSON
-	}
-
-	user, err := a.UserService.CreateGoogleUser(c, googleUser)
-	if err != nil {
-		return err
-	}
-
-	tokens, err := a.TokenService.GenerateAuthTokens(c, user)
-	if err != nil {
-		return err
-	}
-
-	return c.Status(fiber.StatusOK).
-		JSON(response.SuccessWithTokens{
-			Code:    fiber.StatusOK,
-			Status:  "success",
-			Message: "Login successfully",
-			User:    *user,
-			Tokens:  *tokens,
-		})
-
-	// TODO: replace this url with the link to the oauth google success page of your front-end app
-	// googleLoginURL := fmt.Sprintf("http://link-to-app/google/success?access_token=%s&refresh_token=%s",
-	// 	tokens.Access.Token, tokens.Refresh.Token)
-
-	// return c.Status(fiber.StatusSeeOther).Redirect(googleLoginURL)
+	// External OAuth is disabled in the local mock environment.
+	return fiber.NewError(fiber.StatusNotImplemented, "google oauth disabled in local mock")
 }

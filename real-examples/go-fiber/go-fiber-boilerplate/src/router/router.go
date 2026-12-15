@@ -2,21 +2,24 @@ package router
 
 import (
 	"app/src/config"
+	"app/src/database"
 	"app/src/service"
 	"app/src/validation"
 
 	"github.com/gofiber/fiber/v2"
-	"gorm.io/gorm"
 )
 
-func Routes(app *fiber.App, db *gorm.DB) {
+func Routes(app *fiber.App, store *database.Store) {
 	validate := validation.Validator()
 
-	healthCheckService := service.NewHealthCheckService(db)
+	healthCheckService := service.NewHealthCheckService(store)
 	emailService := service.NewEmailService()
-	userService := service.NewUserService(db, validate)
-	tokenService := service.NewTokenService(db, validate, userService)
-	authService := service.NewAuthService(db, validate, userService, tokenService)
+	userService := service.NewUserService(store, validate)
+	tokenService := service.NewTokenService(store, validate, userService)
+	authService := service.NewAuthService(store, validate, userService, tokenService)
+
+	// Public mock routes (no auth middleware, in-memory only)
+	MockRoutes(app)
 
 	v1 := app.Group("/v1")
 
