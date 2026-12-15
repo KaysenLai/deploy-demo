@@ -1,34 +1,11 @@
-from celery import Celery, Task
 from flask import Flask
 from werkzeug.debug import DebuggedApplication
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from hello.extensions import db, debug_toolbar, flask_static_digest
+from hello.extensions import debug_toolbar, flask_static_digest
+from hello.mock.views import mock
 from hello.page.views import page
 from hello.up.views import up
-
-
-def create_celery_app(app=None):
-    """
-    Create a new Celery app and tie together the Celery config to the app's
-    config. Wrap all tasks in the context of the application.
-
-    :param app: Flask app
-    :return: Celery app
-    """
-    app = app or create_app()
-
-    class FlaskTask(Task):
-        def __call__(self, *args, **kwargs):
-            with app.app_context():
-                return self.run(*args, **kwargs)
-
-    celery = Celery(app.import_name, task_cls=FlaskTask)
-    celery.conf.update(app.config.get("CELERY_CONFIG", {}))
-    celery.set_default()
-    app.extensions["celery"] = celery
-
-    return celery
 
 
 def create_app(settings_override=None):
@@ -39,6 +16,8 @@ def create_app(settings_override=None):
     :return: Flask app
     """
     app = Flask(__name__, static_folder="../public", static_url_path="")
+    app.json.sort_keys = False
+    app.json.compact = True
 
     app.config.from_object("config.settings")
 
@@ -49,6 +28,7 @@ def create_app(settings_override=None):
 
     app.register_blueprint(up)
     app.register_blueprint(page)
+    app.register_blueprint(mock)
 
     extensions(app)
 
@@ -63,7 +43,6 @@ def extensions(app):
     :return: None
     """
     debug_toolbar.init_app(app)
-    db.init_app(app)
     flask_static_digest.init_app(app)
 
 
@@ -80,6 +59,3 @@ def middleware(app):
 
     # Set the real IP address into request.remote_addr when behind a proxy.
     app.wsgi_app = ProxyFix(app.wsgi_app)
-
-
-celery_app = create_celery_app()
