@@ -1,7 +1,17 @@
+"""In-process memory cache middleware (no Redis / external service).
+
+Replaces the upstream Redis-backed cache with a process-local dictionary. The
+middleware contract is unchanged: GET responses are cached per path, mutated
+endpoints (DELETE/POST/PUT) invalidate the entry, and responses carry the
+``X-ASGILook-Cache`` header with ``Hit`` / ``Miss``.
+"""
+
+import time
+
 import msgpack
 
 
-class RedisCache:
+class MemoryCache:
     PREFIX = 'asgilook:'
     INVALIDATE_ON = frozenset({'DELETE', 'POST', 'PUT'})
     CACHE_HEADER = 'X-ASGILook-Cache'
@@ -9,7 +19,7 @@ class RedisCache:
 
     def __init__(self, config):
         self._config = config
-        self._redis = self._config.redis_from_url(self._config.redis_host)
+        self._store = {}
 
     async def _serialize_response(self, resp):
         data = await resp.render_body()
@@ -21,10 +31,13 @@ class RedisCache:
         resp.context.cached = True
 
     async def process_startup(self, scope, event):
-        await self._redis.ping()
+        # No external cache connection to establish.
+        return None
 
     async def process_shutdown(self, scope, event):
-        await self._redis.aclose()
+        # In-process cache dies with the process; keep entries like an external
+        # cache would across app lifespan recycling in tests.
+        return None
 
     async def process_request(self, req, resp):
         resp.context.cached = False
@@ -33,12 +46,16 @@ class RedisCache:
             return
 
         key = f'{self.PREFIX}/{req.path}'
-        data = await self._redis.get(key)
-        if data is not None:
-            self._deserialize_response(resp, data)
-            resp.set_header(self.CACHE_HEADER, 'Hit')
-        else:
-            resp.set_header(self.CACHE_HEADER, 'Miss')
+        entry = self._store.get(key)
+        if entry is not None:
+            expires_at, data = entry
+            if expires_at > time.monotonic():
+                self._deserialize_response(resp, data)
+                resp.set_header(self.CACHE_HEADER, 'Hit')
+                return
+            self._store.pop(key, None)
+
+        resp.set_header(self.CACHE_HEADER, 'Miss')
 
     async def process_response(self, req, resp, resource, req_succeeded):
         if not req_succeeded:
@@ -47,7 +64,7 @@ class RedisCache:
         key = f'{self.PREFIX}/{req.path}'
 
         if req.method in self.INVALIDATE_ON:
-            await self._redis.delete(key)
+            self._store.pop(key, None)
         elif not resp.context.cached:
             data = await self._serialize_response(resp)
-            await self._redis.set(key, data, ex=self.TTL)
+            self._store[key] = (time.monotonic() + self.TTL, data)

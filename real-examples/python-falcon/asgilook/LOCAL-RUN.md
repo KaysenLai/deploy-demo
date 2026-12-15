@@ -121,3 +121,15 @@ INFO:     Uvicorn running on http://0.0.0.0:8121 (Press CTRL+C to quit)
 - 上游 `asgilook/asgi.py` 保留原样，直接加载它仍会连接真实 Redis；本地必须使用 `local_asgi:app`（`run-local.sh` 已使用）。
 - 非法/非图片请求体上传会触发未捕获的 `PIL.UnidentifiedImageError` 并返回 500，本次未改动上游代码来转换为 400。
 - 上游示例没有认证、上传大小限制或缩略图缓存清理策略；上游 pytest 用例未执行，本轮以 `run-local.sh` 的真实 HTTP 调用为验证依据。
+
+## Mock 接口与去依赖说明（补充）
+
+> 以下改造已取代上文历史记录中关于 `fakeredis`/真实 Redis 的描述。
+
+- **移除的 Redis/外部依赖**：删除 `fakeredis` 与 `redis` 依赖；`asgilook/cache.py` 的 `RedisCache` 改为进程内内存实现 `MemoryCache`（dict 存储、TTL 过期、`X-ASGILook-Cache: Hit/Miss`、POST/PUT/DELETE 失效语义保持不变）；`asgilook/config.py` 移除 `redis.asyncio` 导入及 `redis_from_url`/`redis_host` 配置；`asgilook/app.py` 改用 `MemoryCache`；`local_asgi.py` 不再注入 fakeredis，仅创建默认 config 并导出 `app`（`ASGI_LOOK_STORAGE_PATH` 默认 `/tmp/asgilook`，适配只读 `/code`）；`tests/conftest.py` 移除 fakeredis 夹具。`requirements.txt`、overlay `requirements.txt`、`requirements/asgilook`、`requirements/test` 均移除 redis/fakeredis，项目与 overlay 统一 pin（`aiofiles==25.1.0`、`falcon==4.4.0`、`msgpack==1.2.4`、`pillow==13.0.0`、`uvicorn==0.56.0`）。`run-local.sh` 为零外部依赖启动（仅本地文件存储）。
+- **Mock 接口**（新增 `asgilook/mocks.py`，在 `asgilook/app.py` 注册，公开 GET，无认证；`/images` 等原有中间件仅做缓存头，不拦截 mock 响应）：
+  - `GET /mock/sync`：Falcon ASGI 4.4 要求所有 responder 为 `async def`（注册同步 `on_get` 会抛 `TypeError: ... responder must be a non-blocking async coroutine`），因此同步语义逻辑写成普通同步函数 `_sync_payload`，通过 Falcon 原生 `falcon.util.sync.wrap_sync_to_async`（默认线程池 `run_in_executor`）包装后由 `async def on_get` await，返回 `{"mock":"ok","mode":"sync","framework":"falcon-asgi","items":[{"id":1,"name":"mock-item-1"},{"id":2,"name":"mock-item-2"},{"id":3,"name":"mock-item-3"}]}`。
+  - `GET /mock/async`：原生 `async def on_get` responder（内部 `await asyncio.sleep(0)` 模拟异步任务），返回 `{"mock":"ok","mode":"async","framework":"falcon-asgi","task":{"id":1,"status":"done"}}`。
+  - `GET /mock/items/1`：原生路径参数路由 `/mock/items/{item_id:int}`，同步查找逻辑同样经 `wrap_sync_to_async` 在线程池执行，返回 `{"mock":"ok","mode":"sync","framework":"falcon-asgi","item":{"id":1,"name":"mock-item-1"}}`；`/mock/items/9` 返回 404 `{"title":"Mock item not found"}`。
+- **运行期环境变量**：仅 `PORT`（默认 8121）、`HOST`（0.0.0.0）、`ASGI_LOOK_STORAGE_PATH`（本地图片目录，ESA 用 `/tmp/asgilook`）；无需 `REDIS_*` 等连接变量。
+- **验证方式**（本机临时 venv，端口 8382）：`python -m py_compile asgilook/*.py local_asgi.py tests/conftest.py`、`bash -n run-local.sh` 通过；`ASGI_LOOK_STORAGE_PATH=/tmp/asgilook uvicorn local_asgi:app --host 0.0.0.0 --port 8382` 后 curl 验证：`/images` → 200 `application/json`（二次请求 `x-asgilook-cache: Hit`），`/nope` → 404，`/mock/sync`、`/mock/async`、`/mock/items/1` → 200 `application/json`，`/mock/items/9` → 404；另用 `falcon.testing.TestClient` 验证了图片上传 201、缓存 Miss/Hit 与 POST 后失效、mock 路由均通过。验证后已 kill 进程，端口无监听。

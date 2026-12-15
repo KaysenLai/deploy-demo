@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Local runner for Falcon's examples/asgilook (ASGI).
+# Zero external services: no database or Redis (caching is in-process memory).
+# Image files are stored on the local filesystem under ASGI_LOOK_STORAGE_PATH.
 # Creates a Python 3.12 virtualenv with uv, installs dependencies, prepares the
-# image storage directory and serves the ASGI app with Uvicorn. Redis is
-# replaced in-process by fakeredis via local_asgi.py.
+# image storage directory and serves the ASGI app with Uvicorn.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -24,5 +25,5 @@ uv pip install --python .venv/bin/python -r requirements.txt
 mkdir -p "$ASGI_LOOK_STORAGE_PATH"
 
 echo "Starting Falcon asgilook (ASGI) app on ${HOST}:${PORT}"
-echo "Image storage: ${ASGI_LOOK_STORAGE_PATH} (Redis mocked with fakeredis)"
+echo "Image storage: ${ASGI_LOOK_STORAGE_PATH} (in-process memory cache, no Redis)"
 exec .venv/bin/uvicorn local_asgi:app --host "${HOST}" --port "${PORT}"
