@@ -9,11 +9,15 @@ if TYPE_CHECKING:
 def create_app() -> Litestar:
     """Create the ASGI Litestar application.
 
+    The full upstream stack (SQLAlchemy/Advanced Alchemy, ``litestar-queues``,
+    SMTP email, S3 storage, Vite, auth) is replaced by the offline application
+    factory so the sample starts with no database or external-service
+    connection. Routes are still assembled with native Litestar controllers and
+    handlers.
+
     Returns:
         Configured ``Litestar`` ASGI application instance.
     """
-    from litestar import Litestar
+    from app.server.lightweight import create_offline_app
 
-    from app.server.core import ApplicationCore
-
-    return Litestar(plugins=[ApplicationCore()])
+    return create_offline_app()

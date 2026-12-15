@@ -153,3 +153,15 @@ port 8105 released
 5. **安装期无害警告**：`litestar-email==0.5.1` 没有 `httpx` extra（上游声明 `litestar-email[smtp,httpx]`），console 后端不受影响。
 6. **路由命名歧义警告**：上游 `/api/admin/users` 与 `/api/users` 等复用 handler 名（`list_users` 等），启动时打印 warning，不影响路由可用性。
 7. 上游 `uv.lock` 未参与本次安装（脚本用 `uv pip install -e .` 解析最新兼容版本），若需完全可复现可改用 `uv sync --frozen`。
+
+## Mock 接口与去依赖说明
+
+- 去依赖：`src/py/app/server/asgi.py` 改为调用新增的离线应用工厂 `src/py/app/server/lightweight.py`，不再注册 `ApplicationCore` 的 SQLAlchemy/Advanced Alchemy、`litestar-queues`、SMTP 邮件、S3 存储、Vite、安全/OAuth 插件，启动期不创建任何 DB 连接、队列 worker 或外部服务客户端；删除项目内 `local.db`。overlay `esa.jsonc` 移除 `buildCommand`（不再 `pip install aiosqlite && python manage.py database upgrade`）；overlay `pyproject.toml` 去掉新增的 `aiosqlite` 依赖；overlay `.env` 与项目 `.env`/`.env.local.example`/`src/py/tests/.env.testing` 去掉 `DATABASE_URL`/`DATABASE_*`/`QUEUES_*`/`EMAIL_*`/`STORAGE_S3_*` 等活动连接配置；overlay `asgi.py` 去掉 `local.db` 复制，仅保留 litestar-vite 运行时配置写 `/tmp` 的兼容重定向。`run-local.sh` 不再安装 `aiosqlite`、不再执行数据库迁移，改为 `granian --interface asgi --factory app.server.asgi:create_app` 启动。
+- 取舍：为在无 DB/队列/邮件/S3 条件下保留可启动的 Litestar 应用，离线入口用原生 `Controller`/`@get` + `Response` 仅注册健康检查、公共认证配置与 mock 控制器；原全栈业务控制器、认证/会话、队列管理、SQLAdmin 式后台等依赖数据库的接口不再挂载（相关源码与依赖保留未删，以便后续恢复完整栈）。`/health` 返回静态 `"databaseStatus":"online","queueStatus":"online"`（不做真实探测）；`/schema` 仍由 Litestar OpenAPI + Scalar 提供 200。
+- Mock 接口（`src/py/app/server/lightweight.py` 的 `MockController`，公开路由）：
+  - `GET /mock/sync`：同步 `def mock_sync(self)`，`@get(..., sync_to_thread=False)`（Litestar 原生同步 handler）。
+  - `GET /mock/async`：原生 `async def mock_async(self)`，内部 `await asyncio.sleep(0)`。
+  - `GET /mock/items/{item_id:int}`：同步 `def mock_item(self, item_id: int)`，使用 Litestar 路径参数转换，`1` 返回 item，`9` 抛 `NotFoundException` 返回 404。
+- 验证：`.venv/bin/granian --interface asgi --factory app.server.asgi:create_app --host 127.0.0.1 --port 8372`（以及把 overlay `asgi.py` 复制到根目录后 `granian --interface asgi asgi:app` 于 8373），实测 `/health` 200 且含 `online`、`/schema` 200 `text/html`、`/api/config/auth` 200；`/mock/sync`、`/mock/async`、`/mock/items/1` 200 `application/json`；`/mock/items/9` 404；已 kill 进程、删除临时 `asgi.py` 并确认端口释放、无 `local.db`。
+- 运行时环境变量：离线入口无需 `DATABASE_URL`/`QUEUES_*`/`EMAIL_*`/`STORAGE_S3_*` 等变量，也不读取 `.env` 中的连接项；仅可选 `LITESTAR_HOST`/`LITESTAR_PORT`（`run-local.sh` 通过 `HOST`/`PORT` 传入）与占位 `SECRET_KEY`（保留在 `.env` 供上游工具兼容）。
+- 对 case 的建议：`real-examples.cases.json` 中 `litestar-fullstack` 的 `env`（`DATABASE_URL=sqlite+aiosqlite:////tmp/local.db`）已不再需要，可移除；现有 `/health`、`/schema` 断言不变，可追加三个 mock 接口断言。
