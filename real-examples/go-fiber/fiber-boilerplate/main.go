@@ -2,7 +2,6 @@ package main
 
 import (
 	"fiber-boilerplate/app/middleware"
-	"fiber-boilerplate/app/models"
 	configuration "fiber-boilerplate/config"
 	"fiber-boilerplate/database"
 	"fiber-boilerplate/routes"
@@ -50,36 +49,16 @@ func main() {
 
 	app.registerMiddlewares(config)
 
-	// Initialize database
-	db, err := database.New(&database.DatabaseConfig{
-		Driver:   config.GetString("DB_DRIVER"),
-		Host:     config.GetString("DB_HOST"),
-		Username: config.GetString("DB_USERNAME"),
-		Password: config.GetString("DB_PASSWORD"),
-		Port:     config.GetInt("DB_PORT"),
-		Database: config.GetString("DB_DATABASE"),
-	})
-
-	// Auto-migrate database models
+	// Initialize in-memory store (no external database connection)
+	db, err := database.New(&database.DatabaseConfig{})
 	if err != nil {
-		fmt.Println("failed to connect to database:", err.Error())
-	} else {
-		if db == nil {
-			fmt.Println("failed to connect to database: db variable is nil")
-		} else {
-			app.DB = db
-			err := app.DB.AutoMigrate(&models.Role{})
-			if err != nil {
-				fmt.Println("failed to automigrate role model:", err.Error())
-				return
-			}
-			err = app.DB.AutoMigrate(&models.User{})
-			if err != nil {
-				fmt.Println("failed to automigrate user model:", err.Error())
-				return
-			}
-		}
+		fmt.Println("failed to initialize in-memory store:", err.Error())
+		os.Exit(1)
 	}
+	app.DB = db
+
+	// Register public mock routes before static files and web routes
+	routes.RegisterMock(app.App)
 
 	// Register web routes
 	web := app.Group("")

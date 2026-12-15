@@ -52,36 +52,36 @@ func AccessLogger(config *AccessLoggerConfig) fiber.Handler {
 	var logger *zap.Logger
 
 	switch strings.ToLower(config.Type) {
-		case "file":
-			w := zapcore.AddSync(&lumberjack.Logger{
-				Filename:   config.Filename,
-				MaxSize:    config.MaxSize,
-				MaxAge:     config.MaxAge,
-				MaxBackups: config.MaxBackups,
-				LocalTime:  config.LocalTime,
-				Compress:   config.Compress,
-			})
-			// Create a zap core object for JSON encoding
-			core := zapcore.NewCore(
-				zapcore.NewJSONEncoder(zap.NewProductionEncoderConfig()),
-				w,
-				zap.InfoLevel,
-			)
-			// Create a zap logger object
-			logger = zap.New(core)
-			break
-		// Use Access Logger in console based on environment by default
-		default:
-			var err error
-			if strings.ToLower(config.Environment) == "production" {
-				logger, err = zap.NewProduction()
-			} else {
-				logger, err = zap.NewDevelopment()
-			}
-			if err != nil {
-				fmt.Println(err.Error())
-			}
-			break
+	case "file":
+		w := zapcore.AddSync(&lumberjack.Logger{
+			Filename:   config.Filename,
+			MaxSize:    config.MaxSize,
+			MaxAge:     config.MaxAge,
+			MaxBackups: config.MaxBackups,
+			LocalTime:  config.LocalTime,
+			Compress:   config.Compress,
+		})
+		// Create a zap core object for JSON encoding
+		core := zapcore.NewCore(
+			zapcore.NewJSONEncoder(zap.NewProductionEncoderConfig()),
+			w,
+			zap.InfoLevel,
+		)
+		// Create a zap logger object
+		logger = zap.New(core)
+		break
+	// Use Access Logger in console based on environment by default
+	default:
+		var err error
+		if strings.ToLower(config.Environment) == "production" {
+			logger, err = zap.NewProduction()
+		} else {
+			logger, err = zap.NewDevelopment()
+		}
+		if err != nil {
+			fmt.Println(err.Error())
+		}
+		break
 	}
 
 	// Flush logger buffers, if any

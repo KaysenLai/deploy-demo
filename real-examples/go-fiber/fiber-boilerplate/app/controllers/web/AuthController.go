@@ -3,7 +3,6 @@ package web
 import (
 	"fiber-boilerplate/database"
 	"fmt"
-	"log"
 	"strings"
 
 	"github.com/gofiber/fiber/v2"
@@ -46,7 +45,7 @@ func PostLoginForm(hasher hashing.Driver, session *session.Store, db *database.D
 		// Find user
 		user, err := FindUserByUsername(db, username)
 		if err != nil {
-			log.Fatalf("Error when finding user: %v", err)
+			return ctx.Status(fiber.StatusUnauthorized).SendString("The entered details do not match our records.")
 		}
 
 		// Check if password matches hash
@@ -54,7 +53,7 @@ func PostLoginForm(hasher hashing.Driver, session *session.Store, db *database.D
 			password := ctx.FormValue("password")
 			match, err := hasher.MatchHash(password, user.Password)
 			if err != nil {
-				log.Fatalf("Error when matching hash for password: %v", err)
+				return ctx.Status(fiber.StatusUnauthorized).SendString("The entered details do not match our records.")
 			}
 			if match {
 				store, err := session.Get(ctx)

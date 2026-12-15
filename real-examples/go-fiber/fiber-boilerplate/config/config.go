@@ -26,11 +26,6 @@ import (
 	"github.com/gofiber/template/pug"
 
 	"github.com/gofiber/fiber/v2/middleware/session"
-	"github.com/gofiber/storage/memcache"
-	fMysql "github.com/gofiber/storage/mysql"
-	fPostgres "github.com/gofiber/storage/postgres"
-	fRedis "github.com/gofiber/storage/redis"
-	fSQLite "github.com/gofiber/storage/sqlite3"
 )
 
 type Config struct {
@@ -110,17 +105,20 @@ func (config *Config) SetErrorHandler(errorHandler fiber.ErrorHandler) {
 }
 
 func (config *Config) setDefaults() {
-	// Set default App configuration
-	config.SetDefault("APP_ADDR", ":8080")
+	// Set default App configuration (supports PORT fallback, binds all interfaces)
+	appAddr := strings.TrimSpace(os.Getenv("APP_ADDR"))
+	if appAddr == "" {
+		if port := strings.TrimSpace(os.Getenv("PORT")); port != "" {
+			if !strings.HasPrefix(port, ":") {
+				port = ":" + port
+			}
+			appAddr = port
+		} else {
+			appAddr = ":8080"
+		}
+	}
+	config.SetDefault("APP_ADDR", appAddr)
 	config.SetDefault("APP_ENV", "local")
-
-	// Set default database configuration
-	config.SetDefault("DB_DRIVER", "mysql")
-	config.SetDefault("DB_HOST", "localhost")
-	config.SetDefault("DB_USERNAME", "fiber")
-	config.SetDefault("DB_PASSWORD", "password")
-	config.SetDefault("DB_PORT", 3306)
-	config.SetDefault("DB_DATABASE", "boilerplate")
 
 	// Set default hasher configuration
 	config.SetDefault("HASHER_DRIVER", "argon2id")
@@ -131,15 +129,9 @@ func (config *Config) setDefaults() {
 	config.SetDefault("HASHER_KEYLENGTH", 32)
 	config.SetDefault("HASHER_ROUNDS", bcrypt.DefaultRounds)
 
-	// Set default session configuration
-	config.SetDefault("SESSION_PROVIDER", "mysql")
+	// Set default session configuration (always in-memory, no external storage)
+	config.SetDefault("SESSION_PROVIDER", "memory")
 	config.SetDefault("SESSION_KEYPREFIX", "session")
-	config.SetDefault("SESSION_HOST", "localhost")
-	config.SetDefault("SESSION_PORT", 3306)
-	config.SetDefault("SESSION_USERNAME", "fiber")
-	config.SetDefault("SESSION_PASSWORD", "secret")
-	config.SetDefault("SESSION_DATABASE", "boilerplate")
-	config.SetDefault("SESSION_TABLENAME", "sessions")
 	config.SetDefault("SESSION_LOOKUP", "cookie:session_id")
 	config.SetDefault("SESSION_DOMAIN", "")
 	config.SetDefault("SESSION_SAMESITE", "Lax")
@@ -419,48 +411,10 @@ func (config *Config) GetHasherConfig() hashing.Config {
 }
 
 func (config *Config) GetSessionConfig() session.Config {
-	var provider fiber.Storage
-	switch strings.ToLower(config.GetString("SESSION_PROVIDER")) {
-	case "memcache":
-		provider = memcache.New(memcache.Config{
-			Servers: config.GetString("SESSION_HOST") + ":" + config.GetString("SESSION_PORT"),
-		})
-	case "mysql":
-		provider = fMysql.New(fMysql.Config{
-			Host:     config.GetString("SESSION_HOST"),
-			Port:     config.GetInt("SESSION_PORT"),
-			Username: config.GetString("SESSION_USERNAME"),
-			Password: config.GetString("SESSION_PASSWORD"),
-			Database: config.GetString("SESSION_DATABASE"),
-			Table:    config.GetString("SESSION_TABLENAME"),
-		})
-	case "postgresql", "postgres":
-		provider = fPostgres.New(fPostgres.Config{
-			Host:     config.GetString("SESSION_HOST"),
-			Port:     config.GetInt("SESSION_PORT"),
-			Username: config.GetString("SESSION_USERNAME"),
-			Password: config.GetString("SESSION_PASSWORD"),
-			Database: config.GetString("SESSION_DATABASE"),
-			Table:    config.GetString("SESSION_TABLENAME"),
-		})
-	case "redis":
-		provider = fRedis.New(fRedis.Config{
-			Host:     config.GetString("SESSION_HOST"),
-			Port:     config.GetInt("SESSION_PORT"),
-			Username: config.GetString("SESSION_USERNAME"),
-			Password: config.GetString("SESSION_PASSWORD"),
-			Database: config.GetInt("SESSION_DATABASE"),
-		})
-	case "sqlite3":
-		provider = fSQLite.New(fSQLite.Config{
-			Database: config.GetString("SESSION_DATABASE"),
-			Table:    config.GetString("SESSION_TABLENAME"),
-		})
-	}
-
+	// Storage intentionally left nil: Fiber uses its built-in in-memory store.
 	return session.Config{
 		Expiration:     config.GetDuration("SESSION_EXPIRATION"),
-		Storage:        provider,
+		Storage:        nil,
 		KeyLookup:      config.GetString("SESSION_LOOKUP"),
 		CookieDomain:   config.GetString("SESSION_DOMAIN"),
 		CookieSecure:   config.GetBool("SESSION_SECURE"),

@@ -6,46 +6,32 @@ import (
 	"fiber-boilerplate/database"
 )
 
+func withRole(db *database.Database, user models.User) *models.User {
+	if user.RoleID != 0 {
+		if role, ok := db.FindRoleByID(user.RoleID); ok {
+			user.Role = role
+		}
+	}
+	return &user
+}
+
 // Return a single user as JSON
 func FindUserByUsername(db *database.Database, username string) (*models.User, error) {
-	User := new(models.User)
-	if response := db.Where("name = ?", username).First(&User); response.Error != nil {
-		return nil, response.Error
+	user, ok := db.FindUserByName(username)
+	if !ok {
+		return nil, errors.New("user not found")
 	}
-	if User.ID == 0 {
-		return User, errors.New("user not found")
-	}
-	// Match role to user
-	if User.RoleID != 0 {
-		Role := new(models.Role)
-		if res := db.Find(&Role, User.RoleID); res.Error != nil {
-			return User, errors.New("error when retrieving the role of the user")
-		}
-		if Role.ID != 0 {
-			User.Role = *Role
-		}
-	}
-	return User, nil
+	return withRole(db, user), nil
 }
 
 // Return a single user as JSON
 func FindUserByID(db *database.Database, id int64) (*models.User, error) {
-	User := new(models.User)
-	if response := db.Where("id = ?", id).First(&User); response.Error != nil {
-		return nil, response.Error
+	if id <= 0 {
+		return nil, errors.New("user not found")
 	}
-	if User.ID == 0 {
-		return User, errors.New("user not found")
+	user, ok := db.FindUserByID(uint(id))
+	if !ok {
+		return nil, errors.New("user not found")
 	}
-	// Match role to user
-	if User.RoleID != 0 {
-		Role := new(models.Role)
-		if res := db.Find(&Role, User.RoleID); res.Error != nil {
-			return User, errors.New("error when retrieving the role of the user")
-		}
-		if Role.ID != 0 {
-			User.Role = *Role
-		}
-	}
-	return User, nil
+	return withRole(db, user), nil
 }

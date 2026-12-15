@@ -7,97 +7,50 @@ import (
 	"github.com/gofiber/fiber/v2"
 )
 
+func attachRole(db *database.Database, user *models.User) {
+	if user.RoleID != 0 {
+		if role, ok := db.FindRoleByID(user.RoleID); ok {
+			user.Role = role
+		}
+	}
+}
+
 // Return all users as JSON
 func GetAllUsers(db *database.Database) fiber.Handler {
 	return func(ctx *fiber.Ctx) error {
-		var Users []models.User
-		if response := db.Find(&Users); response.Error != nil {
-			panic("Error occurred while retrieving users from the database: " + response.Error.Error())
+		users := db.FindUsers()
+		for i := range users {
+			attachRole(db, &users[i])
 		}
-		// Match roles to users
-		for index, User := range Users {
-			if User.RoleID != 0 {
-				Role := new(models.Role)
-				if response := db.Find(&Role, User.RoleID); response.Error != nil {
-					panic("An error occurred when retrieving the role: " + response.Error.Error())
-				}
-				if Role.ID != 0 {
-					Users[index].Role = *Role
-				}
-			}
-		}
-		err := ctx.JSON(Users)
-		if err != nil {
-			panic("Error occurred when returning JSON of users: " + err.Error())
-		}
-		return err
+		return ctx.JSON(users)
 	}
 }
 
 // Return a single user as JSON
 func GetUser(db *database.Database) fiber.Handler {
 	return func(ctx *fiber.Ctx) error {
-		User := new(models.User)
 		id := ctx.Params("id")
-		if response := db.Find(&User, id); response.Error != nil {
-			panic("An error occurred when retrieving the user: " + response.Error.Error())
+		user, ok := db.FindUserByIDString(id)
+		if !ok {
+			return ctx.Status(fiber.StatusNotFound).JSON(fiber.Map{"ID": id})
 		}
-		if User.ID == 0 {
-			err := ctx.SendStatus(fiber.StatusNotFound)
-			if err != nil {
-				panic("Cannot return status not found: " + err.Error())
-			}
-			err = ctx.JSON(fiber.Map{
-				"ID": id,
-			})
-			if err != nil {
-				panic("Error occurred when returning JSON of a role: " + err.Error())
-			}
-			return err
-		}
-		// Match role to user
-		if User.RoleID != 0 {
-			Role := new(models.Role)
-			if response := db.Find(&Role, User.RoleID); response.Error != nil {
-				panic("An error occurred when retrieving the role: " + response.Error.Error())
-			}
-			if Role.ID != 0 {
-				User.Role = *Role
-			}
-		}
-		err := ctx.JSON(User)
-		if err != nil {
-			panic("Error occurred when returning JSON of a user: " + err.Error())
-		}
-		return err
+		attachRole(db, &user)
+		return ctx.JSON(user)
 	}
 }
 
-// Add a single user to the database
+// Add a single user to the in-memory store
 func AddUser(db *database.Database) fiber.Handler {
 	return func(ctx *fiber.Ctx) error {
-		User := new(models.User)
-		if err := ctx.BodyParser(User); err != nil {
-			panic("An error occurred when parsing the new user: " + err.Error())
+		user := new(models.User)
+		if err := ctx.BodyParser(user); err != nil {
+			return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
 		}
-		if response := db.Create(&User); response.Error != nil {
-			panic("An error occurred when storing the new user: " + response.Error.Error())
+		if err := db.CreateUser(user); err != nil {
+			return ctx.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": err.Error()})
 		}
-		// Match role to user
-		if User.RoleID != 0 {
-			Role := new(models.Role)
-			if response := db.Find(&Role, User.RoleID); response.Error != nil {
-				panic("An error occurred when retrieving the role" + response.Error.Error())
-			}
-			if Role.ID != 0 {
-				User.Role = *Role
-			}
-		}
-		err := ctx.JSON(User)
-		if err != nil {
-			panic("Error occurred when returning JSON of a user: " + err.Error())
-		}
-		return err
+		attachRole(db, user)
+		return ctx.JSON(user)
 	}
 }
 
@@ -105,49 +58,20 @@ func AddUser(db *database.Database) fiber.Handler {
 func EditUser(db *database.Database) fiber.Handler {
 	return func(ctx *fiber.Ctx) error {
 		id := ctx.Params("id")
-		EditUser := new(models.User)
-		User := new(models.User)
-		if err := ctx.BodyParser(EditUser); err != nil {
-			panic("An error occurred when parsing the edited user: " + err.Error())
+		editUser := new(models.User)
+		if err := ctx.BodyParser(editUser); err != nil {
+			return ctx.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": err.Error()})
 		}
-		if response := db.Find(&User, id); response.Error != nil {
-			panic("An error occurred when retrieving the existing user: " + response.Error.Error())
+		user, ok := db.FindUserByIDString(id)
+		if !ok {
+			return ctx.Status(fiber.StatusNotFound).JSON(fiber.Map{"ID": id})
 		}
-		// User does not exist
-		if User.ID == 0 {
-			err := ctx.SendStatus(fiber.StatusNotFound)
-			if err != nil {
-				panic("Cannot return status not found: " + err.Error())
-			}
-			err = ctx.JSON(fiber.Map{
-				"ID": id,
-			})
-			if err != nil {
-				panic("Error occurred when returning JSON of a user: " + err.Error())
-			}
-			return err
-		}
-		User.Name = EditUser.Name
-		User.Email = EditUser.Email
-		User.RoleID = EditUser.RoleID
-		// Match role to user
-		if User.RoleID != 0 {
-			Role := new(models.Role)
-			if response := db.Find(&Role, User.RoleID); response.Error != nil {
-				panic("An error occurred when retrieving the role" + response.Error.Error())
-			}
-			if Role.ID != 0 {
-				User.Role = *Role
-			}
-		}
-		// Save user
-		db.Save(&User)
-
-		err := ctx.JSON(User)
-		if err != nil {
-			panic("Error occurred when returning JSON of a user: " + err.Error())
-		}
-		return err
+		user.Name = editUser.Name
+		user.Email = editUser.Email
+		user.RoleID = editUser.RoleID
+		attachRole(db, &user)
+		_ = db.SaveUser(&user)
+		return ctx.JSON(user)
 	}
 }
 
@@ -155,20 +79,9 @@ func EditUser(db *database.Database) fiber.Handler {
 func DeleteUser(db *database.Database) fiber.Handler {
 	return func(ctx *fiber.Ctx) error {
 		id := ctx.Params("id")
-		var User models.User
-		db.Find(&User, id)
-		if response := db.Find(&User); response.Error != nil {
-			panic("An error occurred when finding the user to be deleted" + response.Error.Error())
+		if user, ok := db.FindUserByIDString(id); ok {
+			db.DeleteUser(user.ID)
 		}
-		db.Delete(&User)
-
-		err := ctx.JSON(fiber.Map{
-			"ID": id,
-			"Deleted": true,
-		})
-		if err != nil {
-			panic("Error occurred when returning JSON of a user: " + err.Error())
-		}
-		return err
+		return ctx.JSON(fiber.Map{"ID": id, "Deleted": true})
 	}
 }

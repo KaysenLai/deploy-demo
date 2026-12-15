@@ -2,7 +2,6 @@ package web
 
 import (
 	"fiber-boilerplate/database"
-	"log"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/session"
@@ -26,10 +25,9 @@ func Index(session *session.Store, db *database.Database) fiber.Handler {
 			// Get User ID from session store
 			userID := store.Get("userid").(int64)
 			user, err := FindUserByID(db, userID)
-			if err != nil {
-				log.Fatalf("Error when finding user by ID: %v", err)
+			if err == nil && user != nil {
+				bind["username"] = user.Name
 			}
-			bind["username"] = user.Name
 		}
 
 		// Render template
