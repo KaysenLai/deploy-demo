@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Local runner for Falcon's examples/look (WSGI).
-# Creates a Python 3.12 virtualenv with uv, installs dependencies, prepares the
-# image storage directory and serves the WSGI app with Gunicorn.
+# Zero external services: no database or cache. Image files are stored on the
+# local filesystem under LOOK_STORAGE_PATH (override to /tmp on read-only
+# deployments). Creates a Python 3.12 virtualenv with uv, installs
+# dependencies, prepares the storage directory and serves the WSGI app with
+# Gunicorn.
 set -euo pipefail
 
 cd "$(dirname "$0")"

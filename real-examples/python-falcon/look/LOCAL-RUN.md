@@ -108,3 +108,13 @@ Image storage: /Users/laichaokai/code/deploy-demo/real-examples/python-falcon/lo
 - 上游 `ImageStore.save()` 只根据 `Content-Type` 推断扩展名并直接保存请求体，不校验内容是否为有效图片；本次仅验证 `image/png` 正常上传路径。
 - 上游示例没有认证、并发锁、上传大小限制或生产级错误处理；`run-local.sh` 使用单 worker 同步 Gunicorn，仅用于本地验证。
 - 上游 pytest 用例未执行（其集成 fixture 固定使用 8000 端口与 `/tmp` 存储）；本轮以 `run-local.sh` 的真实 HTTP 调用为验证依据。
+
+## Mock 接口与去依赖说明（补充）
+
+- **移除的外部依赖**：本项目原本无数据库/Redis 等外部服务连接，本轮确认无需清理连接串；图片仍使用本地文件存储（`LOOK_STORAGE_PATH`，ESA overlay `esa_app.py` 仅做 `LOOK_STORAGE_PATH=/tmp/look` 重定向，适配只读 `/code`）。`run-local.sh` 注释已更新为“零外部服务”启动。
+- **Mock 接口**（新增 `look/mocks.py`，在 `look/app.py` 的 `create_app()` 中注册，公开 GET，无中间件/认证）：
+  - `GET /mock/sync`：Falcon WSGI 原生同步 responder `MockSync.on_get(self, req, resp)`，返回 `{"mock":"ok","mode":"sync","framework":"falcon-wsgi","items":[{"id":1,"name":"mock-item-1"},{"id":2,"name":"mock-item-2"},{"id":3,"name":"mock-item-3"}]}`。
+  - `GET /mock/async`：WSGI 无原生 async responder，使用 `concurrent.futures.ThreadPoolExecutor` + `Future` 在后台线程执行任务后取回结果，实现非阻塞异步语义，返回 `{"mock":"ok","mode":"async","framework":"falcon-wsgi","task":{"id":1,"status":"done"}}`。
+  - `GET /mock/items/1`：原生路径参数路由 `/mock/items/{item_id:int}`（`MockItem.on_get`），返回 `{"mock":"ok","mode":"sync","framework":"falcon-wsgi","item":{"id":1,"name":"mock-item-1"}}`；`/mock/items/9` 返回 404 `{"title":"Mock item not found"}`。
+- **运行期环境变量**：仅 `PORT`（默认 8120）、`HOST`（0.0.0.0）、`LOOK_STORAGE_PATH`（本地图片目录，ESA 用 `/tmp/look`）；无需任何外部服务连接变量。
+- **验证方式**（本机临时 venv，端口 8381）：`python -m py_compile look/app.py look/mocks.py`、`bash -n run-local.sh` 通过；`LOOK_STORAGE_PATH=/tmp/look gunicorn --bind 0.0.0.0:8381 'wsgi:get_app()'` 后 curl 验证：`/images` → 200 `application/json` 含 `images`，`/nope` → 404，`/mock/sync`、`/mock/async`、`/mock/items/1` → 200 `application/json`，`/mock/items/9` → 404；验证后已 kill 进程，端口无监听。
