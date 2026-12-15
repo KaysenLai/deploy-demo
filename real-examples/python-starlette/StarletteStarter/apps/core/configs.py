@@ -32,34 +32,29 @@ def handled_value_error(
 class Base:
     DEBUG = False
     TESTING = False
-    SECRET_KEY = env_config("SECRET_KEY")
+    SECRET_KEY = env_config(
+        "SECRET_KEY", default="local-dev-only-secret-change-me"
+    )
 
-    # Admin user
-    ADMIN_NAME = env_config("ADMIN_USERNAME", default='admin')
-    ADMIN_USERNAME = env_config("ADMIN_USERNAME")
-    ADMIN_PASSWORD = env_config("ADMIN_PASSWORD")
-    ADMIN_EMAIL = env_config("ADMIN_EMAIL")
+    # Database connections are intentionally disabled for this offline sample.
+    # No DATABASE_URL / SQLAlchemy engine is created at startup.
 
-    # Database
-    DATABASE_URL = env_config("DATABASE_URL")
-
-    # Redis
+    # Redis (optional queue worker configuration, not connected at startup)
     REDIS_HOST = env_config('REDIS_HOST', default='127.0.0.1') or '127.0.0.1'
     REDIS_PORT = handled_value_error('REDIS_PORT', cast=int, default=6379)
-    REDIS_USER = env_config('REDIS_USER') or ''
-    REDIS_PASS = env_config('REDIS_PASS')
-    # REDIS_DB = handle_value_error('REDIS_DB', cast=int, default=0)
+    REDIS_USER = env_config('REDIS_USER', default='') or ''
+    REDIS_PASS = env_config('REDIS_PASS', default='')
     REDIS_DB_ARQ = handled_value_error('REDIS_DB_ARQ', cast=int, default=0)
 
-    # SMTP
+    # SMTP (optional worker configuration, not connected at startup)
     SMTP_HOST = handled_value_error('SMTP_HOST', cast=str, default='localhost')
     SMTP_PORT = handled_value_error('SMTP_PORT', cast=int, default=25)
-    SMTP_USER = env_config('SMTP_USER')
-    SMTP_PASS = env_config('SMTP_PASS')
+    SMTP_USER = env_config('SMTP_USER', default='')
+    SMTP_PASS = env_config('SMTP_PASS', default='')
     SMTP_SSL = handled_value_error('SMTP_SSL', cast=bool, default=False)
     SMTP_START_SSL = handled_value_error('SMTP_START_SSL', cast=bool, default=False)
 
-    # OAuth 2
+    # OAuth 2 (disabled when client id/secret are absent)
     GITHUB_CLIENT_ID = env_config('GITHUB_CLIENT_ID', default=None)
     GITHUB_CLIENT_SECRET = env_config('GITHUB_CLIENT_SECRET', default=None)
     GOOGLE_CLIENT_ID = env_config('GOOGLE_CLIENT_ID', default=None)
@@ -91,20 +86,9 @@ class Testing(Base):
     """Configuration for testing"""
     DEBUG = True
     TESTING = True
-    # DATABASE_URL = 'sqlite+aiosqlite:///:memory:'
-    DATABASE_URL = 'sqlite+aiosqlite:///./test.db'
-
-    #
-    REDIS_DB_ARQ = 14
-
-    # SMTP:
-    SMTP_HOST = 'localhost'
-    SMTP_PORT = 1025
-    SMTP_SSL = False
-    SMTP_START_SSL = False
 
 
-if env_config('ENV') in ['DEV', 'dev', 'Development']:
+if env_config('ENV', default='prod') in ['DEV', 'dev', 'Development']:
     configs = Development()
 else:
     configs = Production()

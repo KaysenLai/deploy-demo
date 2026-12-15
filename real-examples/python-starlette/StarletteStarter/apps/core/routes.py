@@ -16,10 +16,16 @@ from apps.apps.main.views import (
     forgot_password_page,
     reset_password_page
 )
+from apps.apps.mock.views import mock_async, mock_item, mock_sync
 from apps.apps.oauth2.routes import routes as oauth2_routes
 from apps.apps.errors.views import error_500, value_error
 
 routes = [
+    # Public mock endpoints (native sync/async Starlette handlers)
+    Route('/mock/sync', mock_sync, name='mock_sync', methods=["GET"]),
+    Route('/mock/async', mock_async, name='mock_async', methods=["GET"]),
+    Route('/mock/items/{item_id:int}', mock_item, name='mock_item', methods=["GET"]),
+
     # Static files routes
     Mount('/media', StaticFiles(directory='media'), name='media'),
     Mount('/static', StaticFiles(directory='static'), name='static'),

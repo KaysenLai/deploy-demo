@@ -151,3 +151,14 @@ INFO:     Uvicorn running on http://0.0.0.0:8104 (Press Ctrl+C to quit)
 - 启动时出现 `AuthlibDeprecationWarning: The httpx module is deprecated; please use httpx2 instead`，来自 authlib 1.9 的兼容层，不影响运行；将来 authlib 移除该路径时需改为 `httpx2`。
 - Redis（saq 任务队列）、SMTP（激活/重置邮件）、GitHub/Google OAuth2 均未接入真实服务，相关链路未验证；未配置 OAuth client 时对应路由不会注册。
 - 仅验证了启动与读路径（首页、登录页、注册页、SQLAdmin、静态资源、404、方法校验、登录后 `/account/`），未覆盖注册激活、改密、OAuth2 登录等完整业务流。
+
+## Mock 接口与去依赖说明
+
+- 去依赖：移除 `scripts/init_db.py`、`alembic.ini`、`alembic/`、运行期 `sqlite.db`；`apps/extensions/application.py` 不再创建 SQLAlchemy engine/session、不再启动时建管理员、不注册 SQLAdmin、不创建 saq/Redis 队列（`app.state.saq_queue = None`），用户加载器不查库；`apps/core/configs.py` 移除 `DATABASE_URL` 且其余配置均有默认值；`.env` / `.env.example` / `.env.local.example` 仅保留 `ENV`、`SECRET_KEY`。overlay `esa.jsonc` 去掉 `buildCommand`，overlay `requirements.txt` 去掉 `aiosqlite`（保留 `-r requirements/apps.txt`、`bcrypt`、`httpx`）。`run-local.sh` 不再安装 `aiosqlite`、不再执行建表脚本。
+- Mock 接口（`apps/apps/mock/views.py`，在 `apps/core/routes.py` 注册为公开 GET 路由）：
+  - `GET /mock/sync`：同步 `def mock_sync(request)`（Starlette 自动放到线程池执行）。
+  - `GET /mock/async`：原生 `async def mock_async(request)`，内部 `await asyncio.sleep(0)`。
+  - `GET /mock/items/{item_id:int}`：同步 `def mock_item(request)` 路径参数路由，`item_id=1` 返回 item，`9` 返回 404。
+- 验证：`PORT=8370 .venv/bin/python -m uvicorn main:application --host 127.0.0.1 --port 8370`，实测 `/`、`/login`、`/register` 均 200 `text/html`；`/mock/sync`、`/mock/async`、`/mock/items/1` 均 200 `application/json`；`/mock/items/9` 404；已 kill 进程并确认端口释放。
+- 运行时环境变量：不需要数据库/Redis/SMTP/OAuth 变量；仅端口由启动参数指定，`.env` 可选（有默认 `SECRET_KEY`/`ENV`）。
+- 行为变化：登录/注册 POST、激活、找回密码、账户设置、`/admin` 等依赖数据库的写路径不可用（GET 页面正常渲染）；需要主 agent 在 `real-examples.cases.json` 中保持现有 requests，并可追加三个 mock 断言。
