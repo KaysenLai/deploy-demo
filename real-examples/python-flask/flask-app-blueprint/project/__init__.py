@@ -1,11 +1,10 @@
 import os
 
 from flask import Flask, render_template
-from flask_login import current_user, login_required
+from flask_login import login_required
 from flask_wtf.csrf import CSRFError
-from sqlalchemy import select
 
-from project.extensions import bcrypt, csrf, db, login_manager, mail, migrate
+from project.extensions import bcrypt, csrf, login_manager
 
 
 def _get_config_object(config_object=None):
@@ -14,26 +13,26 @@ def _get_config_object(config_object=None):
 
 def create_app(config_object=None, config_overrides=None):
     app = Flask(__name__, instance_relative_config=True)
+    app.json.sort_keys = False
+    app.json.compact = True
     app.config.from_object(_get_config_object(config_object))
 
     if config_overrides:
         app.config.update(config_overrides)
 
-    db.init_app(app)
-    migrate.init_app(app, db)
     bcrypt.init_app(app)
-    mail.init_app(app)
     csrf.init_app(app)
     login_manager.init_app(app)
 
-    from project.models import Item
     from project.users.views import users_blueprint
     from project.items.views import items_blueprint
+    from project.mock.views import mock_blueprint
 
     app.register_blueprint(users_blueprint)
     app.register_blueprint(items_blueprint)
+    app.register_blueprint(mock_blueprint)
 
-    register_routes(app, Item)
+    register_routes(app)
     register_error_handlers(app)
 
     return app
@@ -41,23 +40,16 @@ def create_app(config_object=None, config_overrides=None):
 
 @login_manager.user_loader
 def load_user(user_id):
-    from project.models import User
-
-    try:
-        return db.session.get(User, int(user_id))
-    except (TypeError, ValueError):
-        return None
+    """No database is configured, so no session user can be loaded."""
+    return None
 
 
-def register_routes(app, item_model):
+def register_routes(app):
     @app.route("/", methods=["GET", "POST"])
     @login_required
     def home():
         """Render homepage."""
-        all_user_items = db.session.scalars(
-            select(item_model).where(item_model.user_id == current_user.id).order_by(item_model.id)
-        ).all()
-        return render_template("home.html", items=all_user_items)
+        return render_template("home.html", items=[])
 
 
 def register_error_handlers(app):

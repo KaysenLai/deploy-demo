@@ -122,3 +122,13 @@ INFO  [alembic.runtime.migration] Running upgrade  -> 783d98209305, empty messag
 - 页面样式/脚本引用 jsDelivr CDN 上的 Bootstrap 5（`https://cdn.jsdelivr.net/...`），离线环境下无样式但 HTML 正常返回；本地未构建任何前端资源。
 - 上游 `project/tests/` 的 unittest 套件未纳入本次 HTTP 运行验证；`Procfile`/Heroku、Docker/Codespaces 部署路径未覆盖。
 - 上游依赖 `psycopg2-binary` 仍会安装，但本运行未配置 PostgreSQL，仅使用 SQLite。
+
+## Mock 接口与去依赖说明
+
+- 已移除的数据库/外部依赖连接：Flask-SQLAlchemy/SQLAlchemy（`project/extensions.py` 移除 `db`/`migrate`，删除 `project/models.py`、`migrations/`）、Flask-Migrate、Flask-Mail（删除 `project/mailers.py`）、`config.py` 中的 `SQLALCHEMY_DATABASE_URI` 与 `MAIL_*` 连接配置；`pyproject.toml`/`uv.lock` 移除 alembic、Flask-Mail、Flask-Migrate、Flask-SQLAlchemy、psycopg2-binary、SQLAlchemy。`project/users/views.py` 与 `project/items/views.py` 保留表单校验与模板 GET 路由，POST 仅本地校验/提示、不写库不发信；`run-local.sh` 不再执行 `flask db upgrade` 且不再导出 `DATABASE_URL`/`MAIL_*`；`Procfile` 去掉 `release: flask db upgrade`；`.env.example` 清理为无外部依赖说明；overlay `esa.jsonc` 去掉 `buildCommand` 中的 `db upgrade`，`wsgi.py` 仅保留 `from project import app`（不再复制 `app.db` 或设置 `DATABASE_URL`）。
+- 运行时环境变量：仅 `PORT`（`run-local.sh` 默认 `8117`）、可选 `SECRET_KEY`（代码内有占位默认值）、`APP_SETTINGS`（默认 `config.DevelopmentConfig`，`run-local.sh` 默认 `config.ProductionConfig`）、`FLASK_DEBUG`、`WEB_CONCURRENCY`；不再需要 `DATABASE_URL`/`MAIL_*`。
+- Mock 接口（实现于 `project/mock/views.py`，Blueprint 在 `project/__init__.py:create_app` 注册；公开 GET，不经过登录/CSRF，`asgiref==3.13.0` 已加入 `pyproject.toml`/`uv.lock` 以支持 Flask 3 原生异步视图）：
+  - `GET /mock/sync` → 200 `application/json`，同步视图 `def sync_view()`，返回 `{"mock":"ok","mode":"sync","framework":"flask","items":[{"id":1,"name":"mock-item-1"},{"id":2,"name":"mock-item-2"},{"id":3,"name":"mock-item-3"}]}`。
+  - `GET /mock/async` → 200 `application/json`，异步视图 `async def async_view()`（Flask 3 原生 `async def`），返回 `{"mock":"ok","mode":"async","framework":"flask","task":{"id":1,"status":"done"}}`。
+  - `GET /mock/items/<int:item_id>` → 同步视图 `def item_view(item_id)`，`/mock/items/1` 返回 200 `{"mock":"ok","mode":"sync","framework":"flask","item":{"id":1,"name":"mock-item-1"}}`，`/mock/items/9` 返回 404 JSON。
+- 验证方式：`uv sync --python 3.11` 后不设置 `DATABASE_URL`/`MAIL_*`/`SECRET_KEY` 直接以 gunicorn 启动 `project:app`（端口 8361）；实测 `/login` 200、`/register` 200、`/nope` 404、`/` 未登录 302 到 `/login?next=%2F`，三个 mock 接口 200/200/200 且 `/mock/items/9` 为 404，JSON 字段与值符合预期。
