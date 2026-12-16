@@ -1,0 +1,6 @@
+{
+  "framework": "python",
+  "regionFunction": {
+    "entry": "src.py.app.server.asgi:create_app"
+  }
+}
