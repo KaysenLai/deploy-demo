@@ -15,7 +15,7 @@
 | `app.go` | 在静态通配路由 `/*` 之前注册 `app.Get("/stream", handlers.Stream)`；用 `//go:embed static/public/esa-static.txt` 提供 `/esa-static.txt`（Go 构建器只打包二进制，静态文件需嵌入或走 CDN） |
 | `static/public/esa-static.txt` | 应用静态路由提供的静态文件内容（`gofiber-boilerplate static ok`），同时被 `//go:embed` 编入二进制 |
 | `public/esa-static.txt` | ESA CDN 资产目录 `public` 下的静态文件内容 |
-| `esa.jsonc` | ESA 部署配置（`framework: go`、`assets.directory: public`、`regionFunction.entrypoint: app.go`） |
+| `esa.jsonc` | ESA 部署配置（`framework: go`、`assets.directory: public`、`regionFunction.entry: app.go`） |
 | `LOCAL-RUN.md` | 本说明文档 |
 
 ## 验证命令

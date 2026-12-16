@@ -5,7 +5,7 @@
   "framework": "python",
   "regionFunction": {
     "runtime": "python3.12",
-    "entrypoint": "main:app"
+    "entry": "main:app"
   },
   "assets": {
     "directory": "./public"

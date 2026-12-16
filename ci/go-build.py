@@ -61,7 +61,7 @@ def config_at(example):
     if unknown:
         raise ValueError(f"unsupported MVP regionFunction fields: {sorted(unknown)}")
     if "entrypoint" in region:
-        raise ValueError("regionFunction.entrypoint is Python-only; Go uses an entry package")
+        event("warning", message="regionFunction.entrypoint is ignored; use regionFunction.entry instead")
     for key in ("installCommand", "buildCommand"):
         if key in config and not isinstance(config[key], str):
             raise ValueError(f"{key} must be a string")

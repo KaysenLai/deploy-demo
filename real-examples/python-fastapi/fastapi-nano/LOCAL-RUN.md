@@ -124,7 +124,7 @@ INFO:     Uvicorn running on http://0.0.0.0:8115 (Press CTRL+C to quit)
 | `svc/main.py` | 注册 `stream` router；`StaticFiles` 将项目根 `static/` 挂载到 `/static` |
 | `static/esa-static.txt` | 应用侧静态文件，内容 `fastapi-nano static ok` |
 | `public/static/esa-static.txt` | ESA CDN 资产文件（`assets.directory="public"`），内容同上 |
-| `esa.jsonc` | ESA 部署配置：`framework: python`、`assets.directory: public`、`regionFunction.entrypoint: svc/main.py`、`runtime: python3.13` |
+| `esa.jsonc` | ESA 部署配置：`framework: python`、`assets.directory: public`、`regionFunction.entry: svc/main.py`、`runtime: python3.13` |
 | `.python-version` | 由 `3.14` 改为 `3.13` |
 
 启动服务后（`./run-local.sh`）可用以下命令验证：

@@ -1,7 +1,7 @@
 {
   "framework": "go",
   "regionFunction": {
-    "entrypoint": "cmd/main.go",
+    "entry": "cmd/main.go",
     "includeFiles": ["config/**"]
   }
 }

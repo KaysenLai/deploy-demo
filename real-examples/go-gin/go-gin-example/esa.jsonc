@@ -1,7 +1,7 @@
 {
   "framework": "go",
   "regionFunction": {
-    "entrypoint": "main.go",
+    "entry": "main.go",
     "includeFiles": ["conf/app.ini"]
   }
 }

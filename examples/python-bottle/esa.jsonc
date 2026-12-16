@@ -4,6 +4,6 @@
   "framework": "python",
   "regionFunction": {
     "runtime": "python3.12",
-    "entrypoint": "app:app"
+    "entry": "app:app"
   }
 }

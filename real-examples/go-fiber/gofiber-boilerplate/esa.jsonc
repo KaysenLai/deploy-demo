@@ -2,6 +2,6 @@
   "framework": "go",
   "assets": { "directory": "public" },
   "regionFunction": {
-    "entrypoint": "app.go"
+    "entry": "app.go"
   }
 }

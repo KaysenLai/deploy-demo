@@ -4,7 +4,7 @@
   "framework": "fastapi",
   "regionFunction": {
     "runtime": "python3.12",
-    "entrypoint": "app.main:app"
+    "entry": "app.main:app"
   },
   "assets": {
     "directory": "./public"

@@ -52,7 +52,7 @@ LICENSE                 # 上游 Apache-2.0（保留）
 | `app.py` | 新增 `GET /stream`（导入 `Response`、`stream_with_context`、`json`、`time`） | 提供可模拟 ESA 流式/SSE 行为验证的接口；现有路由与错误处理保持不变 |
 | `static/esa-static.txt` | 新增 | 由 Flask 默认 `/static` 路由提供的静态文件验证 |
 | `public/static/esa-static.txt` | 新增 | ESA CDN 资产目录（`assets.directory="public"`），部署后 URL 同为 `/static/esa-static.txt` |
-| `esa.jsonc` | 新增 | ESA 部署描述：`framework=python`、`assets.directory=public`、`regionFunction.entrypoint=app.py`、`runtime=python3.13` |
+| `esa.jsonc` | 新增 | ESA 部署描述：`framework=python`、`assets.directory=public`、`regionFunction.entry=app.py`、`runtime=python3.13` |
 
 未修改：`config.py`、`models.py`、页面模板、其余静态资源、`LICENSE`。
 
@@ -106,7 +106,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 | `app.py` | 新增 `GET /stream`：查询参数 `chunks`（默认 5，范围 1..20）与 `delay_ms`（默认 250，范围 0..1000），非法/越界时回退默认或夹紧；返回 `text/event-stream`，逐条输出 `data: {"index":<i>,"total":<N>}\n\n`，事件间休眠 `delay_ms/1000` 秒，最后一条后不再休眠，总耗时约 `(N-1)*delay_ms` |
 | `static/esa-static.txt` | Flask 默认 `/static` 路由提供，内容一行 `flask-boilerplate static ok` |
 | `public/static/esa-static.txt` | ESA CDN 资产（`assets.directory="public"`），内容同上 |
-| `esa.jsonc` | `framework=python`、`assets.directory=public`、`regionFunction.entrypoint=app.py`、`runtime=python3.13` |
+| `esa.jsonc` | `framework=python`、`assets.directory=public`、`regionFunction.entry=app.py`、`runtime=python3.13` |
 
 启动应用后（默认 `127.0.0.1:8102`）可用以下命令验证：
 

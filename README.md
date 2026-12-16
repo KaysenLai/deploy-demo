@@ -15,10 +15,10 @@ ESA 云函数 Python / Go 运行时的样例集，按《ESA 云函数支持 Pyth
 | `python-fastapi` | `fastapi` | 约定识别：`main.py` → `main:app` | ASGI |
 | `python-flask` | `flask` | 约定识别：`app.py` → `app:app`（工厂函数在模块顶层执行） | WSGI |
 | `python-django` | `django` | `manage.py` → settings，`ASGI_APPLICATION` 优先 | ASGI |
-| `python-starlette` | `python`（通用 ASGI） | `entrypoint: "app:app"` | ASGI |
-| `python-litestar` | `python`（通用 ASGI） | `entrypoint: "app:app"` | ASGI |
-| `python-quart` | `python`（通用 ASGI） | `entrypoint: "app:app"` | ASGI |
-| `python-bottle` | `python`（通用 WSGI） | `entrypoint: "app:app"` | WSGI |
+| `python-starlette` | `python`（通用 ASGI） | `entry: "app:app"` | ASGI |
+| `python-litestar` | `python`（通用 ASGI） | `entry: "app:app"` | ASGI |
+| `python-quart` | `python`（通用 ASGI） | `entry: "app:app"` | ASGI |
+| `python-bottle` | `python`（通用 WSGI） | `entry: "app:app"` | WSGI |
 
 这些示例的路由一致，方便统一回归：
 
@@ -71,7 +71,7 @@ ESA 云函数 Python / Go 运行时的样例集，按《ESA 云函数支持 Pyth
 
 ## 约定
 
-- **配置**：Python 的 `regionFunction.runtime` 为 `python3.12`。Go 统一写 `go`，具体版本由 `go.mod` 决定（示例为 `go 1.22`，依赖也都兼容 1.22）。
+- **配置**：Python 的 `regionFunction.runtime` 为 `python3.12`。Go 统一写 `go`，具体版本由 `go.mod` 决定（示例为 `go 1.22`，依赖也都兼容 1.22）。`regionFunction.entry` 是源码入口；`regionFunction.entrypoint` 是产物中的启动命令，源码里填写会被忽略。
 - **端口**：Python 由平台的 uvicorn 监听，用户代码不监听端口。Go framework 模式由用户进程监听 `PORT`；Go functions 模式由平台生成的 `main` 负责监听。
 - **路径透传**：functions 模式不剥离 `/api` 前缀，文件里的框架路由要写完整路径。
 - **动态路由**：与 Vercel 现状一致，只支持单段 `[id]`，参数注入 query。Python 通过 `query_params` / `QUERY_STRING` / `parse_qs(self.path)` 读取，Go 通过 `r.URL.Query()` 读取。不支持 `[...slug]`、`[[...slug]]`（构建期报错）；Go 不支持方括号目录（如 `[id]/`），只能用方括号文件名。
