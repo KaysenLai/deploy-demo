@@ -23,7 +23,7 @@
 
 ```
 svc/main.py                 # 应用组装（已修改：挂载 static/、注册 stream router）
-svc/core/config.py          # pydantic-settings 配置，读取环境变量或 .env（未修改）
+svc/core/config.py          # 配置（已修改：全部字段硬编码 mock 默认值，不读取任何环境变量）
 svc/core/auth.py            # /token 登录、JWT 校验依赖（未修改）
 svc/core/logger.py          # 日志配置（未修改）
 svc/routes/views.py         # /、/api_a/{num}、/api_b/{num}（未修改）
@@ -35,7 +35,6 @@ public/static/esa-static.txt # 新增：ESA CDN assets 目录静态文件
 esa.jsonc                   # 新增：ESA 部署配置
 pyproject.toml / uv.lock    # 上游依赖配置（未修改）
 .python-version             # 上游为 3.14，已改为 3.13
-.env.example                # 由上游 `.env` 重命名而来（内容未改）
 run-local.sh                # 新增：一键本地启动
 LOCAL-RUN.md                # 新增：本文件
 LICENSE / README.md         # 上游保留
@@ -45,7 +44,8 @@ LICENSE / README.md         # 上游保留
 
 | 文件 | 改动 | 原因 |
 | --- | --- | --- |
-| `.env` → `.env.example` | 重命名（内容未改） | 上游仓库提交了 `.env`（内容是占位值）；本地运行规范要求不留 `.env`（sanitize-scan 也会拒绝），改为示例模板，`run-local.sh` 通过环境变量注入占位值 |
+| `svc/core/config.py` | 修改 | 移除 pydantic-settings 对环境变量 / `.env` 的读取，改为普通 `BaseModel` 并硬编码 mock 值（用户名 `ubuntu`、密码 `debian`、JWT 密钥与过期时间等），部署和本地启动均不依赖任何 `API_*` 环境变量 |
+| `.env.example` | 删除 | 代码已不再读取任何环境变量，移除环境变量模板避免误用 |
 | `.gitignore` | 追加 `.env` | 防止本地误建 `.env` 被提交 |
 | `run-local.sh` | 新增 | `uv venv --python 3.13` → `uv pip install -e .` → `uvicorn svc.main:app --host 0.0.0.0 --port 8115` |
 | `LOCAL-RUN.md` | 新增 | 本地运行与真实验证记录 |
@@ -55,7 +55,7 @@ LICENSE / README.md         # 上游保留
 | `esa.jsonc` | 新增 | ESA 部署配置（framework python、assets 目录 public、regionFunction 入口 `svc/main.py` / python3.13） |
 | `.python-version` | `3.14` → `3.13` | 与部署/构建拉取的 Python 版本保持一致，避免拉取不兼容版本 |
 
-未修改：`svc/core/*`、`svc/routes/views.py`、`svc/apis/*`、`svc/tests/*`、`pyproject.toml`（`requires-python = ">=3.13"` 保持不变）、`uv.lock`、`bin/`、`makefile`、`docker-compose.yml`、`Caddyfile`、`dockerfiles/`、`LICENSE`、`README.md`、`.github/`。
+未修改：`svc/core/auth.py`、`svc/core/logger.py`、`svc/routes/views.py`、`svc/apis/*`、`svc/tests/*`、`pyproject.toml`（`requires-python = ">=3.13"` 保持不变）、`uv.lock`、`bin/`、`makefile`、`docker-compose.yml`、`Caddyfile`、`dockerfiles/`、`LICENSE`、`README.md`、`.github/`。
 
 ## 启动命令
 
@@ -65,7 +65,7 @@ cd real-examples/python-fastapi/fastapi-nano
 PORT=9000 ./run-local.sh    # 自定义端口
 ```
 
-`run-local.sh` 等价于以下手工步骤（需先 export 下面表格中的 `API_*` 环境变量）：
+`run-local.sh` 等价于以下手工步骤（配置已硬编码在 `svc/core/config.py`，无需 export 任何 `API_*` 环境变量）：
 
 ```bash
 uv venv --python 3.13 .venv
@@ -77,16 +77,19 @@ uv pip install --python .venv/bin/python -e .
 
 ## 环境变量
 
-| 变量 | `run-local.sh` 默认值 | 说明 |
-| --- | --- | --- |
-| `PORT` / `HOST` | `8115` / `0.0.0.0` | 监听地址（仅脚本使用） |
-| `API_USERNAME` | `ubuntu` | 假用户用户名（上游 `.env.example` 占位值） |
-| `API_PASSWORD` | `debian` | 假用户明文密码（上游 `.env.example` 占位值，仅内存校验） |
-| `API_SECRET_KEY` | `local-dev-secret-key-not-for-production-0123456789abcdef` | JWT 签名密钥（本地占位，非真实密钥，可被环境变量覆盖） |
-| `API_ALGORITHM` | `HS256` | JWT 算法 |
-| `API_ACCESS_TOKEN_EXPIRE_MINUTES` | `30` | token 过期分钟数 |
+应用代码不读取任何环境变量（`svc/core/config.py` 所有字段均为硬编码 mock 值）；仅本地启动脚本 `run-local.sh` 支持可选的 `PORT` / `HOST`（默认 `8115` / `0.0.0.0`）用于指定监听地址。
 
-无数据库、Redis、SMTP、OAuth 等外部依赖。`svc/core/config.py` 仍会在存在 `.env` 时读取它，但当前仓库只有 `.env.example`，脚本通过环境变量直接满足必填项。
+硬编码 mock 配置：
+
+| 字段 | 值 | 说明 |
+| --- | --- | --- |
+| `api_username` | `ubuntu` | 假用户用户名 |
+| `api_password` | `debian` | 假用户明文密码（仅内存校验） |
+| `api_secret_key` | `09d25e094faa6ca2556c818166b7a9563b93f7099f6f0f4caa6cf63b88e8d3e7` | JWT 签名密钥（上游示例占位值，非真实密钥） |
+| `api_algorithm` | `HS256` | JWT 算法 |
+| `api_access_token_expire_minutes` | `30` | token 过期分钟数 |
+
+无数据库、Redis、SMTP、OAuth 等外部依赖。`svc/core/config.py` 不再依赖 pydantic-settings，也不读取 `.env` 或任何环境变量，部署时只需平台注入的 `PORT` 即可启动（uvicorn 由平台/脚本以 `$PORT` 启动）。
 
 ## 真实测试输出
 
@@ -152,11 +155,11 @@ CDN 资产说明：`public/static/esa-static.txt` 会随 `assets.directory="publ
 - `run-local.sh` 未使用 `uv.lock`（`uv pip install -e .` 按 `pyproject.toml` 解析当前最新兼容版本），锁定版本的复现需改用 `uv sync --frozen`。
 - 未运行上游测试 `svc/tests/`（run-local 不装 dev 依赖组 pytest/pytest-cov/ruff/mypy）。
 - 未验证 `bin/update_deps.sh`、`bin/generate_dockerfile.sh`、`docker-compose.yml`、`dockerfiles/`、`Caddyfile`（涉及 Docker/生产构建，按规则不启动）。
-- `.env.example` 中 `API_SECRET_KEY` 是上游示例值（来自 FastAPI 文档示例），`run-local.sh` 默认改用另一串明显的本地占位值，均不可用于真实部署。
+- `svc/core/config.py` 中 `api_secret_key` 为上游示例占位值（来自 FastAPI 文档示例），仅用于 mock 演示，不可用于真实部署。
 
 ## Mock 接口与去依赖说明
 
-- 去依赖项：本项目原本仅使用进程内存假用户（`svc/core/auth.py` 的 `get_fake_users_db` + argon2）与 JWT，无数据库、Redis/Memcached、消息队列、SMTP、外部对象存储/OAuth/OTel 等连接配置；`.env.example` 仅保留 API 认证配置（`API_USERNAME`/`API_PASSWORD`/`API_SECRET_KEY`/`API_ALGORITHM`/`API_ACCESS_TOKEN_EXPIRE_MINUTES`），无需任何数据库或外部服务连接串。`run-local.sh` 已为纯内存零外部依赖启动（仅监听 `PORT`，默认 8115 / `0.0.0.0`，并导出占位 API 配置）。
+- 去依赖项：本项目原本仅使用进程内存假用户（`svc/core/auth.py` 的 `get_fake_users_db` + argon2）与 JWT，无数据库、Redis/Memcached、消息队列、SMTP、外部对象存储/OAuth/OTel 等连接配置；认证配置（用户名/密码/JWT 密钥/算法/过期时间）已全部硬编码在 `svc/core/config.py`，无需任何环境变量或外部服务连接串。`run-local.sh` 已为纯内存零外部依赖启动（仅监听 `PORT`，默认 8115 / `0.0.0.0`）。
 - Mock 接口（公开、无需认证；实现于 `svc/routes/mock.py`，由 `svc/main.py` 注册到根路由；使用 FastAPI 原生 `APIRouter` + Pydantic `response_model`）：
   - `GET /mock/sync`：同步 `def` 路由（在线程池执行），返回 `application/json`，包含 `mock=ok`、`mode=sync`、`framework=fastapi` 与 3 条 `items`（`mock-item-1`~`mock-item-3`）。
   - `GET /mock/async`：原生 `async def` 路由（含 `await asyncio.sleep(0)`），返回 `mode=async`、`task={"id":1,"status":"done"}`。

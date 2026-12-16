@@ -6,13 +6,6 @@ cd "$(dirname "$0")"
 PORT="${PORT:-8115}"
 HOST="${HOST:-0.0.0.0}"
 
-# 占位配置（非真实密钥）；pydantic-settings 也可从 .env 读取，这里显式导出以做到无需 .env 即可启动
-export API_USERNAME="${API_USERNAME:-ubuntu}"
-export API_PASSWORD="${API_PASSWORD:-debian}"
-export API_SECRET_KEY="${API_SECRET_KEY:-local-dev-secret-key-not-for-production-0123456789abcdef}"
-export API_ALGORITHM="${API_ALGORITHM:-HS256}"
-export API_ACCESS_TOKEN_EXPIRE_MINUTES="${API_ACCESS_TOKEN_EXPIRE_MINUTES:-30}"
-
 if [ ! -x .venv/bin/python ]; then
   echo "[run-local] creating venv with CPython 3.13"
   uv venv --python 3.13 .venv
