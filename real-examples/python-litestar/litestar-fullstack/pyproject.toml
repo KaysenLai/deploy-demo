@@ -91,24 +91,6 @@ test = [
 build-backend = "uv_build"
 requires = ["uv_build>=0.13.9,<0.14.0"]
 
-[tool.uv]
-exclude-newer = "7 days"
-
-[tool.uv.exclude-newer-package]
-advanced-alchemy = false
-litestar = false
-litestar-asyncapi = false
-litestar-autowire = false
-litestar-email = false
-litestar-granian = false
-litestar-mcp = false
-litestar-queues = false
-litestar-security = false
-litestar-vite = false
-# 6.0.4 is the first PyYAML with Python 3.15 wheels; remove once it is a week old.
-pyyaml = "3 days"
-ruff = false
-
 [tool.uv.build-backend]
 module-name = "app"
 module-root = "src/py"
