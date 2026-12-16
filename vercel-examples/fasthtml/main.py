@@ -1,6 +1,12 @@
+import os
+
 from fasthtml.common import *
 
-app, rt = fast_app(hdrs=(picolink))
+# EFC 代码目录只读，FastHTML 默认会写入 .sesskey，需显式提供 secret_key
+app, rt = fast_app(
+    hdrs=(picolink),
+    secret_key=os.environ.get("FASTHTML_SECRET_KEY", "dev-only-change-in-production"),
+)
 
 
 @rt("/")
