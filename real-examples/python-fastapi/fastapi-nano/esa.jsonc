@@ -1,0 +1,8 @@
+{
+  "framework": "python",
+  "assets": { "directory": "public" },
+  "regionFunction": {
+    "entry": "svc/main.py",
+    "runtime": "python3.13"
+  }
+}

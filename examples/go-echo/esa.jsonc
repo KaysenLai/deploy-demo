@@ -1,0 +1,8 @@
+// Go framework 模式（Echo）
+{
+  "name": "go-echo",
+  "framework": "go",
+  "regionFunction": {
+    "runtime": "go"
+  }
+}

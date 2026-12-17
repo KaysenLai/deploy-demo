@@ -1,0 +1,9 @@
+// Go framework 模式（net/http）：编译 ./main.go 所在目录，进程监听 PORT
+{
+  "name": "go-nethttp",
+  "framework": "go",
+  "regionFunction": {
+    "runtime": "go",
+    "startTimeout": 30
+  }
+}

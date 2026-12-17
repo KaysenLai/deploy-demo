@@ -1,0 +1,12 @@
+// Flask framework 模式：入口为 main.py 的 app（工厂函数在模块顶层执行，WSGI）
+{
+  "name": "flask",
+  "framework": "flask",
+  "regionFunction": {
+    "runtime": "python3.12",
+    "entry": "main:app"
+  },
+  "assets": {
+    "directory": "./public"
+  }
+}

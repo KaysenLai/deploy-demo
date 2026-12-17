@@ -1,0 +1,6 @@
+{
+  "framework": "go",
+  "regionFunction": {
+    "entry": "cmd/api/main.go"
+  }
+}

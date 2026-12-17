@@ -1,0 +1,8 @@
+// Go functions 模式：多级目录 + internal/ 共享包
+{
+  "name": "go-functions-nested",
+  "framework": null,
+  "regionFunction": {
+    "runtime": "go"
+  }
+}

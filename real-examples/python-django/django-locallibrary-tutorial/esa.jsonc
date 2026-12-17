@@ -1,0 +1,8 @@
+{
+  "framework": "django",
+  "assets": { "directory": "public" },
+  "buildCommand": "python manage.py collectstatic --noinput --verbosity 0",
+  "regionFunction": {
+    "runtime": "python3.13"
+  }
+}

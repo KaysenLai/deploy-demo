@@ -1,0 +1,7 @@
+{
+  "framework": "python",
+  "regionFunction": {
+    "entry": "wsgi:get_app",
+    "runtime": "python3.12"
+  }
+}

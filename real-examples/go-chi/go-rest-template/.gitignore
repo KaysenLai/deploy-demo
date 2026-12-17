@@ -1,0 +1,13 @@
+# Build output
+bin/
+dist/
+coverage.out
+
+# Local state
+data/
+.env
+tmp/
+
+# Documentation site
+site/
+.cache/

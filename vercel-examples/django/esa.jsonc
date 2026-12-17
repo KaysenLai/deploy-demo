@@ -1,0 +1,14 @@
+// Django framework 模式：入口由 manage.py → app.settings 解析（WSGI_APPLICATION = app.wsgi.application）
+// collectstatic 输出到 STATIC_ROOT=staticfiles；当前 settings 下资源会落在站点根路径。
+// 若要让 /static/... 直接由 CDN 命中，应把 STATIC_ROOT 改为 public/static，并把 assets.directory 改为 ./public
+{
+  "name": "django",
+  "framework": "django",
+  "buildCommand": "python manage.py collectstatic --noinput",
+  "regionFunction": {
+    "runtime": "python3.12"
+  },
+  "assets": {
+    "directory": "./staticfiles"
+  }
+}

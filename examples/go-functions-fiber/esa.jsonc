@@ -1,0 +1,8 @@
+// Go functions 模式（Fiber v2）：经 adaptor.FiberApp 转成 net/http Handler
+{
+  "name": "go-functions-fiber",
+  "framework": null,
+  "regionFunction": {
+    "runtime": "go"
+  }
+}

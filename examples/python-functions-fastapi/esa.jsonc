@@ -1,0 +1,8 @@
+// Python functions 模式 + FastAPI：每个文件导出 app，framework 显式设为 null
+{
+  "name": "python-functions-fastapi",
+  "framework": null,
+  "regionFunction": {
+    "runtime": "python3.12"
+  }
+}

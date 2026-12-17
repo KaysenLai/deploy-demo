@@ -1,0 +1,21 @@
+name: Dependabot auto-merge
+
+on:
+  workflow_dispatch:
+  pull_request_target:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    uses: gofiber/.github/.github/workflows/dependabot-automerge.yml@main
+    with:
+      match_pattern: '^Tests|^lint /|^actionlint /'
+      required_checks: |
+        gomod: ^Tests|^lint /
+        docker: ^Tests|^lint /
+        github-actions: ^actionlint /
+    secrets:
+      github-token: ${{ secrets.PR_TOKEN }}

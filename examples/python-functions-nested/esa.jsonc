@@ -1,0 +1,8 @@
+// Python functions 模式：多级目录 + _ 共享模块，三种入口（handler / ASGI app / WSGI application）混用
+{
+  "name": "python-functions-nested",
+  "framework": null,
+  "regionFunction": {
+    "runtime": "python3.12"
+  }
+}

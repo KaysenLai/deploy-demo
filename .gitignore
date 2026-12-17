@@ -1,0 +1,15 @@
+build/
+dist/
+__pycache__/
+*.pyc
+.venv/
+vendor/
+.DS_Store
+.esa-scratch/
+server-mac
+staticfiles/
+real-examples/**/.env
+real-examples/**/.env.local
+real-examples/**/.env.production
+real-examples/**/.env.development
+real-examples/**/.env.test

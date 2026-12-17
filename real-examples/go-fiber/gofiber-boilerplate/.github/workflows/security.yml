@@ -1,0 +1,39 @@
+on:
+    workflow_dispatch:
+    push:
+        branches:
+            - master
+            - main
+        paths:
+            - "**"
+            - "!**/*.md"
+            - "!.github/dependabot.yml"
+            - "!.github/workflows/**"
+            - ".github/workflows/security.yml"
+    pull_request:
+        paths:
+            - "**"
+            - "!**/*.md"
+            - "!.github/dependabot.yml"
+            - "!.github/workflows/**"
+            - ".github/workflows/security.yml"
+name: Security
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  Gosec:
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 15
+    steps:
+      - name: Fetch Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run Gosec
+        uses: securego/gosec@5eb1d104ef85ff2c905c877eb600e8c1dee33a22 # master
+        with:
+          args: ./...

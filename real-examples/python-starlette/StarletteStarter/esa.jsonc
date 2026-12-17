@@ -1,0 +1,9 @@
+// Starlette ASGI 应用：通用 python 预设，显式入口与依赖安装
+{
+  "framework": "python",
+  "installCommand": "python -m pip install --disable-pip-version-check --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ -r requirements/apps.txt bcrypt httpx",
+  "regionFunction": {
+    "runtime": "python3.12",
+    "entry": "main:application"
+  }
+}

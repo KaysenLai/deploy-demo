@@ -1,0 +1,11 @@
+services:
+  go-app:
+    build: .
+    image: go-app
+    ports:
+      - ${APP_PORT:-3000}:3000
+    volumes:
+      - .:/usr/src/go-app
+    restart: on-failure
+    env_file:
+      - .env

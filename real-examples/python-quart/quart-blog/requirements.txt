@@ -1,0 +1,5 @@
+# Runtime dependencies for the Quart blog example (pallets/quart examples/blog).
+# The upstream pyproject.toml declares `quart = "*"`; pinned here for reproducible
+# local runs on Python 3.12 (Quart 0.23+ requires Python >=3.13).
+quart==0.22.0
+hypercorn==0.17.3

@@ -1,0 +1,10 @@
+{
+  "framework": "flask",
+  "assets": {
+    "directory": "public"
+  },
+  "regionFunction": {
+    "entry": "wsgi:app",
+    "runtime": "python3.13"
+  }
+}

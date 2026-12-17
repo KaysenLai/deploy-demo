@@ -1,0 +1,12 @@
+[[source]]
+url = "https://pypi.python.org/simple"
+verify_ssl = true
+name = "pypi"
+
+[packages]
+bottle = "*"
+"Jinja2" = "*"
+MarkupSafe = "*"
+
+[dev-packages]
+autopep8 = "*"

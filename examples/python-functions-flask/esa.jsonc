@@ -1,0 +1,8 @@
+// Python functions 模式 + Flask：每个文件导出 app（WSGI）
+{
+  "name": "python-functions-flask",
+  "framework": null,
+  "regionFunction": {
+    "runtime": "python3.12"
+  }
+}

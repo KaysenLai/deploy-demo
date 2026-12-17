@@ -1,0 +1,19 @@
+# VS Code
+.vscode/
+
+# Python
+__pycache__/
+
+# Node.js
+node_modules/
+
+# Virtualenv
+venv/
+
+# Project
+static/css/
+static/js/
+*.db
+
+# uv virtualenv
+.venv/

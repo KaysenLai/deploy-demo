@@ -1,0 +1,8 @@
+// Go functions 模式：单段动态路由 [id].go，参数注入 query（与 Vercel 一致，不支持方括号目录和 catch-all）
+{
+  "name": "go-functions-dynamic",
+  "framework": null,
+  "regionFunction": {
+    "runtime": "go"
+  }
+}

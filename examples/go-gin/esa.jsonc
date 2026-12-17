@@ -1,0 +1,8 @@
+// Go framework 模式（Gin）：构建器额外写入 GIN_MODE=release
+{
+  "name": "go-gin",
+  "framework": "go",
+  "regionFunction": {
+    "runtime": "go"
+  }
+}

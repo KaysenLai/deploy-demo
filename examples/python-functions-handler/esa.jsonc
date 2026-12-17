@@ -1,0 +1,8 @@
+// Python functions 模式，零依赖：api/ 下每个文件导出 BaseHTTPRequestHandler 子类 handler
+{
+  "name": "python-functions-handler",
+  "framework": null,
+  "regionFunction": {
+    "runtime": "python3.12"
+  }
+}

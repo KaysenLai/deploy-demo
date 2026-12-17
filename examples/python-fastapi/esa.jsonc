@@ -1,0 +1,8 @@
+// FastAPI framework 模式：入口按约定识别为 ./main.py 的 app（ASGI）
+{
+  "name": "python-fastapi",
+  "framework": "fastapi",
+  "regionFunction": {
+    "runtime": "python3.12"
+  }
+}

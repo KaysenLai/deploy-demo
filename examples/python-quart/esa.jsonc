@@ -1,0 +1,9 @@
+// Quart 为 ASGI 应用：使用通用 Python 预设
+{
+  "name": "python-quart",
+  "framework": "python",
+  "regionFunction": {
+    "runtime": "python3.12",
+    "entry": "app:app"
+  }
+}

@@ -1,0 +1,12 @@
+// FastAPI framework 模式：入口为 app/main.py 的 app（ASGI），依赖由 pyproject.toml 安装
+{
+  "name": "fastapi",
+  "framework": "fastapi",
+  "regionFunction": {
+    "runtime": "python3.12",
+    "entry": "app.main:app"
+  },
+  "assets": {
+    "directory": "./public"
+  }
+}

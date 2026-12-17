@@ -1,0 +1,13 @@
+// FastHTML 使用通用 Python 预设（ASGI）：入口为 main.py 的 app
+// serve() 只在 if __name__ == "__main__" 中执行，避免构建期静态检查阻断
+{
+  "name": "fasthtml",
+  "framework": "python",
+  "regionFunction": {
+    "runtime": "python3.12",
+    "entry": "main:app"
+  },
+  "assets": {
+    "directory": "./public"
+  }
+}
