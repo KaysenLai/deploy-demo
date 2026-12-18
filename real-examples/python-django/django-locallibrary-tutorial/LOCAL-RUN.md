@@ -23,7 +23,7 @@
 - 数据库：`settings.py` 默认 `django.db.backends.sqlite3`（`db.sqlite3`）；仅当设置 `DATABASE_URL` 环境变量时才通过 `dj-database-url` 覆盖。
 - 静态资源：`whitenoise.storage.CompressedManifestStaticFilesStorage`，页面 `{% static %}` 依赖 `collectstatic` 生成的 manifest，必须执行 `collectstatic`。
 - 邮件：Django 6.1 `MAILERS` 指向 console backend，密码重置等邮件仅打印到终端。
-- 安全配置：`SECRET_KEY` 有开发占位默认值（可用 `DJANGO_SECRET_KEY` 覆盖）；`DEBUG` 默认开启（`DJANGO_DEBUG=False` 关闭）；`ALLOWED_HOSTS = ['.railway.app', '.pythonanywhere.com', '127.0.0.1']`；CSP 只允许本站 + jsDelivr 的 Bootstrap CSS CDN。
+- 安全配置：`SECRET_KEY` 有开发占位默认值（可用 `DJANGO_SECRET_KEY` 覆盖）；`DEBUG` 默认开启（`DJANGO_DEBUG=False` 关闭）；`ALLOWED_HOSTS` 默认 `['*']`（可用 `DJANGO_ALLOWED_HOSTS` 逗号分隔覆盖）；CSP 只允许本站 + jsDelivr 的 Bootstrap CSS CDN。
 
 ## 为本地运行与 ESA 部署所做的修改
 
@@ -33,7 +33,6 @@
 | --- | --- | --- |
 | `esa.jsonc` | 新增 | ESA 部署配置：`framework: django`、`assets.directory: public`、`buildCommand`（`migrate` + `collectstatic` + `seed_demo.py`）、`regionFunction.runtime: python3.13` |
 | `.python-version` | 新增 | 指定本地与构建使用 Python `3.13`（上游 `runtime.txt` 保留不动） |
-| `locallibrary/esa_settings.py` | 新增 | ESA 运行配置：继承 `settings.py`，`ALLOWED_HOSTS=["*"]`，并将构建期种子库 `db.sqlite3` 复制到可写的 `/tmp/db.sqlite3` |
 | `seed_demo.py` | 新增 | 构建期幂等种子脚本（仅当 `Book` 表为空时创建 2 作者 / 2 书籍 / 2 副本 / 2 体裁 / 2 语言） |
 | `public/static/esa-static.txt` | 新增 | CDN 静态资产验证文件，内容 `django-locallibrary static ok` |
 | `catalog/views.py` | 修改 | 新增免登录 `stream` 视图：SSE 流式输出 `data: {"index":i,"total":N}` 事件 |
@@ -175,15 +174,15 @@ Forbidden (CSRF cookie not set.): /catalog/
 
 - 未验证登录后的写操作链路（借书、续借、新增/编辑/删除书籍与作者、密码重置）；本次只确认路由可达与鉴权重定向，未创建管理员账号。
 - `/catalog/book/<id>`、`/catalog/author/<id>` 等详情页依赖种子数据自增主键（种子后 id=1/2）；数据库为空时这些路径会 404，属正常行为。
-- `ALLOWED_HOSTS` 上游写死为 `['.railway.app', '.pythonanywhere.com', '127.0.0.1']`：`localhost` 不在允许列表（Django 返回 400），验证与访问请使用 `127.0.0.1`。
+- `ALLOWED_HOSTS` 上游写死为 `['.railway.app', '.pythonanywhere.com', '127.0.0.1']`；现已改为由 `DJANGO_ALLOWED_HOSTS` 环境变量控制，默认 `['*']`，平台注入任意域名均可直接访问，无需额外环境变量。
 - 页面引用的 Bootstrap 5.3.8 CSS 来自 jsDelivr CDN（CSP 已放行），离线环境下页面样式会缺失，但不影响 HTML/HTTP 状态。
 - 邮件走 console backend，仅输出到终端；未配置 SMTP。
-- `DEBUG` 默认开启、`SECRET_KEY` 为占位值，仅用于本地演示；生产应通过 `DJANGO_DEBUG=False`、`DJANGO_SECRET_KEY`、`DATABASE_URL`（如 PostgreSQL）、`gunicorn` 启动（上游 `Procfile` 已给出 `migrate && collectstatic && gunicorn`）。
+- `DEBUG` 默认开启、`SECRET_KEY` 为占位值，仅用于本地演示；生产应通过 `DJANGO_DEBUG=False`、`DJANGO_SECRET_KEY` 覆盖，上游 `Procfile` 已使用 `gunicorn --bind 0.0.0.0:${PORT:-8000}` 监听平台注入的 `PORT`。
 - 种子数据通过 `run-local.sh` 内联 `manage.py shell -c` 幂等写入（`Book.objects.exists()` 时跳过）；ESA 构建期则由 `seed_demo.py` 幂等写入，均不属于上游原有源码。
 
 ## Mock 接口与去依赖说明
 
-- 移除的 DB/外部依赖：`DATABASES` 改为 `django.db.backends.dummy`（不连接 SQLite/PostgreSQL）；移除 `dj_database_url`/`DATABASE_URL` 配置；`SESSION_ENGINE` 改为签名 Cookie，`MESSAGE_STORAGE` 改为 Cookie 存储，登录/管理页面不再访问数据库；邮件仍走 console backend，无 SMTP。已删除 `seed_demo.py`，项目与 ESA overlay 的 `esa.jsonc` buildCommand 仅保留 `collectstatic`，不再执行 `migrate`/`seed`，overlay 的 `locallibrary/esa_settings.py` 仅保留 `ALLOWED_HOSTS=["*"]`，不再复制 `db.sqlite3` 或配置 SQLite。catalog 列表/详情页（`/catalog/`、`/catalog/books/`、作者/类型/语言/副本等只读页）使用 `catalog/mock_data.py` 内存数据渲染；SSE `/stream` 与静态文件行为保持不变。
+- 移除的 DB/外部依赖：`DATABASES` 改为 `django.db.backends.dummy`（不连接 SQLite/PostgreSQL）；移除 `dj_database_url`/`DATABASE_URL` 配置；`SESSION_ENGINE` 改为签名 Cookie，`MESSAGE_STORAGE` 改为 Cookie 存储，登录/管理页面不再访问数据库；邮件仍走 console backend，无 SMTP。已删除 `seed_demo.py`，项目与 ESA overlay 的 `esa.jsonc` buildCommand 仅保留 `collectstatic`，不再执行 `migrate`/`seed`；已删除不再需要的 ESA overlay `locallibrary/esa_settings.py`（`settings.py` 默认即允许任意 Host），不再复制 `db.sqlite3` 或配置 SQLite。catalog 列表/详情页（`/catalog/`、`/catalog/books/`、作者/类型/语言/副本等只读页）使用 `catalog/mock_data.py` 内存数据渲染；SSE `/stream` 与静态文件行为保持不变。
 - 新增公开 GET mock 接口（`locallibrary/mock_views.py`，路由注册在 `locallibrary/urls.py`，无需登录、不查数据库）：
   - `GET /mock/sync`：同步函数视图 `def mock_sync(request)` + `JsonResponse`，返回 `{"mock":"ok","mode":"sync","framework":"django","items":[...]}`。
   - `GET /mock/async`：Django 原生异步视图 `async def mock_async(request)`（`await asyncio.sleep(0)`）+ `JsonResponse`，返回 `{"mock":"ok","mode":"async","framework":"django","task":{"id":1,"status":"done"}}`。

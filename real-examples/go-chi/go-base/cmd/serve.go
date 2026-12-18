@@ -27,6 +27,10 @@ func init() {
 
 	// Here you will define your flags and configuration settings.
 	viper.SetDefault("port", "3000")
+	if err := viper.BindEnv("port", "PORT"); err != nil {
+		log.Fatal(err)
+	}
+	viper.SetDefault("auth_jwt_secret", "local-dev-secret-key-not-for-production-0123456789abcdef")
 	viper.SetDefault("log_level", "debug")
 
 	viper.SetDefault("auth_login_url", "http://localhost:3000/login")

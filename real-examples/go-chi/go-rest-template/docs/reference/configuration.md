@@ -17,8 +17,9 @@ Invalid values are reported together and the process exits before serving traffi
 
 | Variable | Default | Description |
 |---|---|---|
+| `HTTP_PORT` | `8080` | Local port the API listens on; PORT takes precedence when set. |
 | `HTTP_HOST` | `0.0.0.0` | Interface the API listens on. |
-| `HTTP_PORT` | `8080` | Port the API listens on. |
+| `PORT` | `8080` | Port the API listens on, injected by the platform (Vercel convention). Takes precedence over HTTP_PORT. |
 | `HTTP_READ_TIMEOUT` | `5s` | Maximum time to read a request, including the body. |
 | `HTTP_WRITE_TIMEOUT` | `10s` | Maximum time to write a response. |
 | `HTTP_IDLE_TIMEOUT` | `1m0s` | Maximum time to keep an idle keep-alive connection open. |

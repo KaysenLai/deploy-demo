@@ -4,10 +4,10 @@
 
 ```bash
 go build ./...
-HTTP_PORT=8311 ADMIN_PORT=0 go run ./cmd/api
+PORT=8311 ADMIN_PORT=0 go run ./cmd/api
 ```
 
-- 运行期只需 `HTTP_PORT`（默认 8080，监听 `0.0.0.0`）；`ADMIN_PORT=0` 可关闭 admin 服务（默认 9090）。不需要 `DATABASE_URL`、`SQLITE_PATH`、`DATABASE_AUTO_MIGRATE` 或 OTel 环境变量。
+- 按 Vercel 规范优先读取 `PORT`（平台注入），未设置时回退 `HTTP_PORT`（默认 8080，监听 `0.0.0.0`）；`ADMIN_PORT=0` 可关闭 admin 服务（默认 9090）。不需要 `DATABASE_URL`、`SQLITE_PATH`、`DATABASE_AUTO_MIGRATE` 或 OTel 环境变量。
 - ESA overlay：`sim/real-overlays/go-rest-template`，entrypoint 为 `cmd/api/main.go`。
 
 ## Mock 接口与去依赖说明

@@ -4,10 +4,11 @@
 
 ```bash
 go build ./...
-PORT=8310 AUTH_JWT_SECRET='local-dev-secret-key-not-for-production-0123456789abcdef' go run . serve
+PORT=8310 go run . serve
 ```
 
-- 运行期只需 `PORT`（默认 3000）与 `AUTH_JWT_SECRET`（>=32 字节且非默认弱密钥）；服务监听 `0.0.0.0`，不需要任何数据库或 SMTP 环境变量。
+- 按 Vercel 规范读取 `PORT`（默认 3000，`cmd/serve.go` 显式绑定 `PORT`；平台注入即生效）；无参数启动默认执行 `serve`。
+- `AUTH_JWT_SECRET` 缺省回退本地开发占位值（>=32 字节），生产必须通过环境变量显式设置；服务监听 `0.0.0.0`，不需要任何数据库或 SMTP 环境变量。
 - ESA overlay：`sim/real-overlays/go-base`，entrypoint 为 `main.go`。
 
 ## Mock 接口与去依赖说明

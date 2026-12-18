@@ -219,9 +219,10 @@ func load(l *loader) Config {
 	production := cfg.App.IsProduction()
 
 	l.section("HTTP server")
+	httpPort := l.integer("HTTP_PORT", 8080, "Local port the API listens on; PORT takes precedence when set.")
 	cfg.HTTP = HTTP{
 		Host:               l.str("HTTP_HOST", "0.0.0.0", "Interface the API listens on."),
-		Port:               l.integer("HTTP_PORT", 8080, "Port the API listens on."),
+		Port:               l.integer("PORT", httpPort, "Port the API listens on, injected by the platform (Vercel convention). Takes precedence over HTTP_PORT."),
 		ReadTimeout:        l.duration("HTTP_READ_TIMEOUT", 5*time.Second, "Maximum time to read a request, including the body."),
 		WriteTimeout:       l.duration("HTTP_WRITE_TIMEOUT", 10*time.Second, "Maximum time to write a response."),
 		IdleTimeout:        l.duration("HTTP_IDLE_TIMEOUT", 60*time.Second, "Maximum time to keep an idle keep-alive connection open."),
@@ -336,7 +337,7 @@ func validate(cfg Config) []error {
 	}
 
 	if cfg.HTTP.Port < 1 || cfg.HTTP.Port > 65535 {
-		fail("HTTP_PORT: must be between 1 and 65535")
+		fail("PORT/HTTP_PORT: must be between 1 and 65535")
 	}
 	if cfg.Admin.Port < 0 || cfg.Admin.Port > 65535 {
 		fail("ADMIN_PORT: must be between 0 and 65535")
