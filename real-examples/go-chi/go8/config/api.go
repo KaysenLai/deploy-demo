@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"time"
 
 	"github.com/kelseyhightower/envconfig"
@@ -20,6 +21,11 @@ type API struct {
 func NewAPI() API {
 	var api API
 	envconfig.MustProcess("NewAPI", &api)
+
+	// Platform-injected PORT follows the Vercel convention and wins over NEWAPI_PORT.
+	if port := os.Getenv("PORT"); port != "" {
+		api.Port = port
+	}
 
 	return api
 }

@@ -4,10 +4,10 @@
 
 ```bash
 go build ./...
-NEWAPI_HOST=0.0.0.0 NEWAPI_PORT=8313 go run ./cmd/go8/main.go
+PORT=8313 go run ./cmd/go8/main.go
 ```
 
-- 运行期只需端口环境变量 `NEWAPI_PORT`（默认 3080；实际前缀为 `NEWAPI_`，`NEWAPI_HOST` 默认 `0.0.0.0`）。不需要 Postgres/Redis/OTLP 环境变量。
+- 按 Vercel 规范优先读取 `PORT`（平台注入），未设置时回退 `NEWAPI_PORT`（默认 3080；`NEWAPI_HOST` 默认 `0.0.0.0`）。不需要 Postgres/Redis/OTLP 环境变量。
 - ESA overlay：`sim/real-overlays/go8`，entrypoint 为 `cmd/go8/main.go`。
 
 ## Mock 接口与去依赖说明
