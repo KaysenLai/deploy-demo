@@ -73,8 +73,8 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 
-	user, _, err := h.repo.Login(ctx, req)
-	if err != nil {
+	user, ok, err := h.repo.Login(ctx, req)
+	if err != nil || !ok || user == nil {
 		respond.Status(w, http.StatusUnauthorized)
 		return
 	}

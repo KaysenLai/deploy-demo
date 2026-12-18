@@ -88,7 +88,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	b, err := h.useCase.Read(context.Background(), bookID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			respond.Error(w, http.StatusBadRequest, errors.New("no book is found for this ID"))
+			respond.Error(w, http.StatusNotFound, errors.New("no book is found for this ID"))
 			return
 		}
 		respond.Error(w, http.StatusInternalServerError, nil)
@@ -184,6 +184,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := h.useCase.Update(r.Context(), &req)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			respond.Error(w, http.StatusNotFound, errors.New("no book is found for this ID"))
+			return
+		}
 		respond.Error(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -211,9 +215,13 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 
 	err = h.useCase.Delete(r.Context(), bookID)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			respond.Error(w, http.StatusNotFound, errors.New("no book is found for this ID"))
+			return
+		}
 		respond.Error(w, http.StatusInternalServerError, message.ErrInternalError)
 		return
 	}
 
-	respond.JSON(w, http.StatusOK, nil)
+	respond.Status(w, http.StatusNoContent)
 }

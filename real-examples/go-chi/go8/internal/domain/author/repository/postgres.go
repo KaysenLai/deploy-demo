@@ -204,7 +204,7 @@ func (r *repository) Read(_ context.Context, id uint64) (*author.Schema, error) 
 	defer r.store.mu.RUnlock()
 	a, ok := r.store.authors[id]
 	if !ok || a.DeletedAt != nil {
-		return nil, errors.New("author not found")
+		return nil, author.ErrNotFound
 	}
 	return cloneAuthor(a, true), nil
 }
@@ -214,7 +214,7 @@ func (r *repository) Update(_ context.Context, req *author.UpdateRequest) (*auth
 	defer r.store.mu.Unlock()
 	a, ok := r.store.authors[req.ID]
 	if !ok || a.DeletedAt != nil {
-		return nil, errors.New("author not found")
+		return nil, author.ErrNotFound
 	}
 	a.FirstName = req.FirstName
 	a.MiddleName = req.MiddleName
@@ -228,7 +228,7 @@ func (r *repository) Delete(_ context.Context, authorID uint64) error {
 	defer r.store.mu.Unlock()
 	a, ok := r.store.authors[authorID]
 	if !ok || a.DeletedAt != nil {
-		return errors.New("author not found")
+		return author.ErrNotFound
 	}
 	now := time.Now().UTC()
 	a.DeletedAt = &now

@@ -160,7 +160,7 @@ func (r *bookRepository) Delete(_ context.Context, bookID uint64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if _, ok := r.books[bookID]; !ok {
-		return errors.New("ID not found")
+		return sql.ErrNoRows
 	}
 	delete(r.books, bookID)
 	return nil

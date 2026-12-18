@@ -132,6 +132,10 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	res, err := h.useCase.Read(ctx, authorID)
 	if err != nil {
 		log.Println(err)
+		if errors.Is(err, author.ErrNotFound) {
+			respond.Error(w, http.StatusNotFound, err)
+			return
+		}
 		respond.Error(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -169,6 +173,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	updated, err := h.useCase.Update(ctx, &req)
 	if err != nil {
 		log.Println(err)
+		if errors.Is(err, author.ErrNotFound) {
+			respond.Error(w, http.StatusNotFound, err)
+			return
+		}
 		respond.Error(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -197,11 +205,13 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	err = h.useCase.Delete(ctx, id)
 	if err != nil {
 		log.Println(err)
-		if errors.Is(err, message.ErrNoRecord) {
-			respond.Error(w, http.StatusBadRequest, err)
+		if errors.Is(err, author.ErrNotFound) {
+			respond.Error(w, http.StatusNotFound, err)
 			return
 		}
 		respond.Error(w, http.StatusInternalServerError, err)
 		return
 	}
+
+	respond.Status(w, http.StatusNoContent)
 }
