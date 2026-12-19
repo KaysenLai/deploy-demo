@@ -16,6 +16,9 @@
 **/files/logs/
 **/files/pids/
 **/media/
+# StarletteStarter: StaticFiles(directory='media') 在模块导入期校验目录存在性
+!python-starlette/StarletteStarter/media/
+!python-starlette/StarletteStarter/media/default-150x150.png
 **/backend/app/frontend/
 
 # Node
