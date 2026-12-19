@@ -14,4 +14,8 @@ def stream():
             yield f"data: {json.dumps({'seq': seq})}\n\n"
             time.sleep(0.2)
 
-    return Response(stream_with_context(events()), mimetype="text/event-stream")
+    return Response(
+        stream_with_context(events()),
+        mimetype="text/event-stream",
+        headers={"Cache-Control": "no-cache"},
+    )
