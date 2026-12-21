@@ -25,8 +25,10 @@ SECRET_KEY = os.getenv("SECRET_KEY", "local-dev-secret-not-for-production")
 DEBUG = bool(strtobool(os.getenv("DEBUG", "false")))
 
 # https://docs.djangoproject.com/en/6.1/ref/settings/#std:setting-ALLOWED_HOSTS
-allowed_hosts = os.getenv("ALLOWED_HOSTS", ".localhost,127.0.0.1,[::1]")
-ALLOWED_HOSTS = list(map(str.strip, allowed_hosts.split(",")))
+# Hosts allowed to serve the app; defaults to any host so platforms that inject
+# their own domains (ESA/Vercel) work without extra configuration.
+allowed_hosts = os.getenv("ALLOWED_HOSTS", "*")
+ALLOWED_HOSTS = [h.strip() for h in allowed_hosts.split(",") if h.strip()]
 
 # Application definitions
 INSTALLED_APPS = [

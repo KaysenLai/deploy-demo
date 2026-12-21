@@ -13,7 +13,7 @@ PYTHON_TARGET="${PYTHON_VERSION:-3.13}"
 export PYTHONDONTWRITEBYTECODE=1
 export SECRET_KEY="${SECRET_KEY:-local-dev-only-not-a-real-secret}"
 export DEBUG="${DEBUG:-true}"
-export ALLOWED_HOSTS="${ALLOWED_HOSTS:-.localhost,127.0.0.1,[::1]}"
+export ALLOWED_HOSTS="${ALLOWED_HOSTS:-*}"
 export STATIC_ROOT="${STATIC_ROOT:-$(pwd)/public_collected}"
 
 if [ ! -x .venv/bin/python ]; then

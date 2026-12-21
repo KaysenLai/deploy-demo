@@ -51,7 +51,7 @@
 | `SECRET_KEY` | `local-dev-only-not-a-real-secret` | 上游必填，占位值 |
 | `DEBUG` | `true` | 上游默认 `false`，本地开发开启 |
 | `ENABLE_DEBUG_TOOLBAR` | `false` | 新增开关，关闭 debug toolbar |
-| `ALLOWED_HOSTS` | `.localhost,127.0.0.1,[::1]` | 与上游默认一致 |
+| `ALLOWED_HOSTS` | `*` | 默认放行所有域名，适配平台注入的自定义域名 |
 | `USE_SQLITE` | `true` | 新增开关，启用 SQLite |
 | `SQLITE_DB_PATH` | `<项目目录>/db.sqlite3` | SQLite 文件路径 |
 | `USE_LOCMEM_CACHE` | `true` | 新增开关，启用 LocMemCache |
