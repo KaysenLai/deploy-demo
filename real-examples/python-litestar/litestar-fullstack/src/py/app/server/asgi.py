@@ -21,3 +21,7 @@ def create_app() -> Litestar:
     from app.server.lightweight import create_offline_app
 
     return create_offline_app()
+
+
+# ESA 入口（regionFunction.entry 指向 app），与 Vercel 一样只接受应用对象，不调用工厂函数。
+app = create_app()
