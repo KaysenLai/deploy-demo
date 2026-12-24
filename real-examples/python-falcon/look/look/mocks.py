@@ -6,9 +6,13 @@ native async responders, so ``/mock/async`` uses
 while keeping the responder's synchronous interface.
 """
 
+import logging
 from concurrent.futures import ThreadPoolExecutor
 
 import falcon
+
+probe_logger = logging.getLogger('esa_log_probe')
+probe_logger.setLevel(logging.DEBUG)
 
 MOCK_FRAMEWORK = 'falcon-wsgi'
 MOCK_ITEMS = [
@@ -28,6 +32,24 @@ class MockSync:
     """Native synchronous Falcon WSGI responder."""
 
     def on_get(self, req, resp):
+        log_probe = req.get_param('log_probe')
+        if log_probe is not None:
+            print(f'[log-probe] INFO falcon-wsgi probe={log_probe}', flush=True)
+            probe_logger.warning('[log-probe] WARNING falcon-wsgi probe=%s', log_probe)
+            print(
+                f'[log-probe] MULTILINE falcon-wsgi line1 probe={log_probe}\n'
+                f'[log-probe] MULTILINE falcon-wsgi line2 probe={log_probe}',
+                flush=True,
+            )
+            if log_probe == 'error':
+                try:
+                    raise RuntimeError(
+                        f'[log-probe] ERROR falcon-wsgi probe={log_probe}'
+                    )
+                except RuntimeError:
+                    probe_logger.exception(
+                        '[log-probe] EXC falcon-wsgi probe=%s', log_probe
+                    )
         resp.media = {
             'mock': 'ok',
             'mode': 'sync',

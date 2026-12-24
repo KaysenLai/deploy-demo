@@ -1,13 +1,31 @@
 import asyncio
 import json
+import logging
 import os
 
 from litestar import Litestar, Request, Response, get, post
 from litestar.response import Stream
 
+probe_logger = logging.getLogger("esa_log_probe")
+probe_logger.setLevel(logging.DEBUG)
+
 
 @get("/")
-async def index() -> dict:
+async def index(request: Request) -> dict:
+    log_probe = request.query_params.get("log_probe")
+    if log_probe is not None:
+        print(f"[log-probe] INFO litestar probe={log_probe}", flush=True)
+        probe_logger.warning("[log-probe] WARNING litestar probe=%s", log_probe)
+        print(
+            f"[log-probe] MULTILINE litestar line1 probe={log_probe}\n"
+            f"[log-probe] MULTILINE litestar line2 probe={log_probe}",
+            flush=True,
+        )
+        if log_probe == "error":
+            try:
+                raise RuntimeError(f"[log-probe] ERROR litestar probe={log_probe}")
+            except RuntimeError:
+                probe_logger.exception("[log-probe] EXC litestar probe=%s", log_probe)
     return {"example": "python-litestar", "mode": "framework", "protocol": "asgi"}
 
 

@@ -1,3 +1,4 @@
+import logging
 import os
 
 from fasthtml.common import *
@@ -7,10 +8,25 @@ app, rt = fast_app(
     hdrs=(picolink),
     secret_key=os.environ.get("FASTHTML_SECRET_KEY", "dev-only-change-in-production"),
 )
+probe_logger = logging.getLogger("esa_log_probe")
+probe_logger.setLevel(logging.DEBUG)
 
 
 @rt("/")
-def get():
+def get(log_probe: str = None):
+    if log_probe is not None:
+        print(f"[log-probe] INFO fasthtml probe={log_probe}", flush=True)
+        probe_logger.warning("[log-probe] WARNING fasthtml probe=%s", log_probe)
+        print(
+            f"[log-probe] MULTILINE fasthtml line1 probe={log_probe}\n"
+            f"[log-probe] MULTILINE fasthtml line2 probe={log_probe}",
+            flush=True,
+        )
+        if log_probe == "error":
+            try:
+                raise RuntimeError(f"[log-probe] ERROR fasthtml probe={log_probe}")
+            except RuntimeError:
+                probe_logger.exception("[log-probe] EXC fasthtml probe=%s", log_probe)
     return (
         Socials(
             title="Vercel + FastHTML",

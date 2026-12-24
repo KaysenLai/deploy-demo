@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 router = APIRouter(tags=["mock"])
+probe_logger = logging.getLogger("esa_log_probe")
+probe_logger.setLevel(logging.DEBUG)
 
 MOCK_ITEMS = [
     {"id": 1, "name": "mock-item-1"},
@@ -46,8 +49,21 @@ class MockItemResponse(BaseModel):
 
 
 @router.get("/mock/sync", response_model=MockSyncResponse)
-def mock_sync() -> MockSyncResponse:
+def mock_sync(log_probe: str | None = None) -> MockSyncResponse:
     """Synchronous mock endpoint executed in FastAPI's threadpool."""
+    if log_probe is not None:
+        print(f"[log-probe] INFO fastapi probe={log_probe}", flush=True)
+        probe_logger.warning("[log-probe] WARNING fastapi probe=%s", log_probe)
+        print(
+            f"[log-probe] MULTILINE fastapi line1 probe={log_probe}\n"
+            f"[log-probe] MULTILINE fastapi line2 probe={log_probe}",
+            flush=True,
+        )
+        if log_probe == "error":
+            try:
+                raise RuntimeError(f"[log-probe] ERROR fastapi probe={log_probe}")
+            except RuntimeError:
+                probe_logger.exception("[log-probe] EXC fastapi probe=%s", log_probe)
     return MockSyncResponse(
         mock="ok",
         mode="sync",

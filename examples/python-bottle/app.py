@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import time
 
@@ -6,10 +7,26 @@ import bottle
 from bottle import HTTPResponse, request, response
 
 app = bottle.Bottle()
+probe_logger = logging.getLogger("esa_log_probe")
+probe_logger.setLevel(logging.DEBUG)
 
 
 @app.get("/")
 def index():
+    log_probe = request.query.get("log_probe")
+    if log_probe is not None:
+        print(f"[log-probe] INFO bottle probe={log_probe}", flush=True)
+        probe_logger.warning("[log-probe] WARNING bottle probe=%s", log_probe)
+        print(
+            f"[log-probe] MULTILINE bottle line1 probe={log_probe}\n"
+            f"[log-probe] MULTILINE bottle line2 probe={log_probe}",
+            flush=True,
+        )
+        if log_probe == "error":
+            try:
+                raise RuntimeError(f"[log-probe] ERROR bottle probe={log_probe}")
+            except RuntimeError:
+                probe_logger.exception("[log-probe] EXC bottle probe=%s", log_probe)
     return {"example": "python-bottle", "mode": "framework", "protocol": "wsgi"}
 
 

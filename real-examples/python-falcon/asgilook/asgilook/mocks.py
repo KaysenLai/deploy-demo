@@ -10,9 +10,13 @@ callable in the event loop's default thread pool. ``/mock/async`` is a native
 """
 
 import asyncio
+import logging
 
 import falcon
 from falcon.util.sync import wrap_sync_to_async
+
+probe_logger = logging.getLogger('esa_log_probe')
+probe_logger.setLevel(logging.DEBUG)
 
 MOCK_FRAMEWORK = 'falcon-asgi'
 MOCK_ITEMS = [
@@ -51,6 +55,24 @@ class MockSync:
     """Sync-semantics endpoint; sync logic runs via wrap_sync_to_async."""
 
     async def on_get(self, req, resp):
+        log_probe = req.get_param('log_probe')
+        if log_probe is not None:
+            print(f'[log-probe] INFO falcon-asgi probe={log_probe}', flush=True)
+            probe_logger.warning('[log-probe] WARNING falcon-asgi probe=%s', log_probe)
+            print(
+                f'[log-probe] MULTILINE falcon-asgi line1 probe={log_probe}\n'
+                f'[log-probe] MULTILINE falcon-asgi line2 probe={log_probe}',
+                flush=True,
+            )
+            if log_probe == 'error':
+                try:
+                    raise RuntimeError(
+                        f'[log-probe] ERROR falcon-asgi probe={log_probe}'
+                    )
+                except RuntimeError:
+                    probe_logger.exception(
+                        '[log-probe] EXC falcon-asgi probe=%s', log_probe
+                    )
         resp.media = await _sync_payload_async()
 
 

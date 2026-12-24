@@ -1,4 +1,9 @@
+import logging
+
 from django.http import HttpResponse, JsonResponse
+
+probe_logger = logging.getLogger('esa_log_probe')
+probe_logger.setLevel(logging.DEBUG)
 
 
 def index(request):
@@ -49,6 +54,20 @@ def index(request):
 
 
 def api_data(request):
+    log_probe = request.GET.get('log_probe')
+    if log_probe is not None:
+        print(f'[log-probe] INFO django probe={log_probe}', flush=True)
+        probe_logger.warning('[log-probe] WARNING django probe=%s', log_probe)
+        print(
+            f'[log-probe] MULTILINE django line1 probe={log_probe}\n'
+            f'[log-probe] MULTILINE django line2 probe={log_probe}',
+            flush=True,
+        )
+        if log_probe == 'error':
+            try:
+                raise RuntimeError(f'[log-probe] ERROR django probe={log_probe}')
+            except RuntimeError:
+                probe_logger.exception('[log-probe] EXC django probe=%s', log_probe)
     return JsonResponse(
         {
             'data': [

@@ -17,14 +17,18 @@ created at import or startup time.
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 
-from litestar import Controller, Litestar, MediaType, Response, get
+from litestar import Controller, Litestar, MediaType, Request, Response, get
 from litestar.exceptions import NotFoundException
 from litestar.openapi.config import OpenAPIConfig
 from litestar.openapi.plugins import ScalarRenderPlugin
 
 from app.__metadata__ import __version__
+
+probe_logger = logging.getLogger("esa_log_probe")
+probe_logger.setLevel(logging.DEBUG)
 
 MOCK_FRAMEWORK = "litestar"
 MOCK_ITEMS = [
@@ -83,8 +87,24 @@ class MockController(Controller):
     tags = ["Mock"]
 
     @get(path="/sync", operation_id="MockSync", name="mock:sync", sync_to_thread=False)
-    def mock_sync(self) -> dict[str, Any]:
+    def mock_sync(self, request: Request) -> dict[str, Any]:
         """Sync ``def`` handler (Litestar native synchronous handler)."""
+        log_probe = request.query_params.get("log_probe")
+        if log_probe is not None:
+            print(f"[log-probe] INFO litestar probe={log_probe}", flush=True)
+            probe_logger.warning("[log-probe] WARNING litestar probe=%s", log_probe)
+            print(
+                f"[log-probe] MULTILINE litestar line1 probe={log_probe}\n"
+                f"[log-probe] MULTILINE litestar line2 probe={log_probe}",
+                flush=True,
+            )
+            if log_probe == "error":
+                try:
+                    raise RuntimeError(f"[log-probe] ERROR litestar probe={log_probe}")
+                except RuntimeError:
+                    probe_logger.exception(
+                        "[log-probe] EXC litestar probe=%s", log_probe
+                    )
         return {
             "mock": "ok",
             "mode": "sync",

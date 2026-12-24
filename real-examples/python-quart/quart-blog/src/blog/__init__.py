@@ -1,4 +1,5 @@
 import asyncio
+import logging
 
 from quart import jsonify
 from quart import Quart
@@ -6,6 +7,9 @@ from quart import redirect
 from quart import render_template
 from quart import request
 from quart import url_for
+
+probe_logger = logging.getLogger("esa_log_probe")
+probe_logger.setLevel(logging.DEBUG)
 
 app = Quart(__name__)
 
@@ -43,6 +47,20 @@ async def create():
 @app.get("/mock/sync")
 def mock_sync():
     """Synchronous view: Quart auto-wraps plain def views with run_sync/executor."""
+    log_probe = request.args.get("log_probe")
+    if log_probe is not None:
+        print(f"[log-probe] INFO quart probe={log_probe}", flush=True)
+        probe_logger.warning("[log-probe] WARNING quart probe=%s", log_probe)
+        print(
+            f"[log-probe] MULTILINE quart line1 probe={log_probe}\n"
+            f"[log-probe] MULTILINE quart line2 probe={log_probe}",
+            flush=True,
+        )
+        if log_probe == "error":
+            try:
+                raise RuntimeError(f"[log-probe] ERROR quart probe={log_probe}")
+            except RuntimeError:
+                probe_logger.exception("[log-probe] EXC quart probe=%s", log_probe)
     return jsonify(
         {
             "mock": "ok",
