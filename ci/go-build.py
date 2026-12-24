@@ -55,9 +55,9 @@ def config_at(example):
     if "framework" not in config or config["framework"] not in ("go", None):
         raise ValueError("configure framework explicitly as go or null")
     region = config.get("regionFunction")
-    if not isinstance(region, dict) or region.get("runtime") != "go":
-        raise ValueError("this MVP requires regionFunction.runtime=go")
-    unknown = set(region) - {"runtime", "root", "entry", "entrypoint", "outputBinary", "startTimeout", "includeFiles", "excludeFiles"}
+    if not isinstance(region, dict) or region.get("runtime") != "executable":
+        raise ValueError("this MVP requires regionFunction.runtime=executable")
+    unknown = set(region) - {"runtime", "entry", "entrypoint", "outputBinary", "startTimeout", "includeFiles", "excludeFiles"}
     if unknown:
         raise ValueError(f"unsupported MVP regionFunction fields: {sorted(unknown)}")
     if "entrypoint" in region:
@@ -65,7 +65,7 @@ def config_at(example):
     for key in ("installCommand", "buildCommand"):
         if key in config and not isinstance(config[key], str):
             raise ValueError(f"{key} must be a string")
-    for key in ("root", "entry", "outputBinary"):
+    for key in ("entry", "outputBinary"):
         if key in region and (not isinstance(region[key], str) or not region[key]):
             raise ValueError(f"regionFunction.{key} must be a nonempty string")
     if "startTimeout" in region:
@@ -77,9 +77,9 @@ def config_at(example):
         values = [value] if isinstance(value, str) else value
         if not isinstance(values, list) or any(not isinstance(item, str) or not item or item.startswith("/") or ".." in Path(item).parts or any(char in item for char in "{}[]") for item in values):
             raise ValueError(f"{key}: MVP supports relative literal, * and ** patterns, not brace/character expansion")
-    root = inside(example, region.get("root", "."))
+    root = example.resolve()
     if not root.is_dir() or not (root / "go.mod").is_file():
-        raise ValueError("regionFunction.root must contain go.mod")
+        raise ValueError("go.mod must be at the project root")
     return config, root
 
 
@@ -141,7 +141,7 @@ def discover(root, config):
             event("warning", message=f"functions mode ignores regionFunction.{key}")
     api = root / "api"
     if not api.is_dir():
-        raise ValueError("functions mode requires root/api")
+        raise ValueError("functions mode requires api/ at the project root")
     entries, routes, conflicts = [], {}, []
     for source in sorted(api.rglob("*.go")):
         relative = source.relative_to(root)
@@ -484,7 +484,7 @@ def execute(example, demo, workspace, cloud, identity=None):
     if config["framework"] is None and config.get("buildCommand"):
         run(["bash", "-e", "-o", "pipefail", "-c", config["buildCommand"]], example, env)
     entries = discover(root, config)
-    event("configuration", demo=demo, framework=config["framework"], mode="framework" if config["framework"] else "functions", root=config["regionFunction"].get("root", "."), entries=entries, commands={key: {"value": config.get(key), "source": "esa.jsonc" if key in config else "default"} for key in ("installCommand", "buildCommand")})
+    event("configuration", demo=demo, framework=config["framework"], mode="framework" if config["framework"] else "functions", entries=entries, commands={key: {"value": config.get(key), "source": "esa.jsonc" if key in config else "default"} for key in ("installCommand", "buildCommand")})
     inspector = workspace / "go-inspect"
     host_env = {**env, "GOOS": host_os, "GOARCH": host_arch}
     if config["framework"] is None:
@@ -496,7 +496,7 @@ def execute(example, demo, workspace, cloud, identity=None):
         directory.mkdir()
         code = compile_entry(example, root, config, entry, directory, env, inspector)
         (code / "build_id.txt").write_text(build_id)
-        write_json(code / "runtime.json", {"version": 1, "runtime": "go", "framework": config["framework"], "entry": entry})
+        write_json(code / "runtime.json", {"version": 1, "runtime": "executable", "framework": config["framework"], "entry": entry})
         timeout = config["regionFunction"].get("startTimeout", 30) if config["framework"] else 30
         if cloud:
             filename = "code.zip" if config["framework"] else "entry-" + hashlib.sha256(entry["id"].encode()).hexdigest()[:16] + ".zip"
@@ -518,7 +518,7 @@ def execute(example, demo, workspace, cloud, identity=None):
     instances = [item for item in validation if item["port"] == (3000 if cloud else item["port"])]
     if config["framework"] is None and (len({item["instance_id"] for item in instances}) != len(entries) or len({item["shared_instance_id"] for item in instances}) != len(entries)):
         raise ValueError("functions share an initialization identity")
-    return {"version": 1, "demo": demo, "build_id": build_id, "source": identity, "runtime": "go", "framework": config["framework"], "mode": "framework" if config["framework"] else "functions", "build_environment": {"go": version, "declared": declared, "os": env["GOOS"], "arch": env["GOARCH"], "cgo": "0"}, "artifacts": artifacts, "entries": entries, "fc_candidate": {"runtime": "custom.debian12", "target_environment_verified": False, "working_directory": "/code", "customRuntimeConfig": {"command": ["/code/app"], "port": 3000}, "environmentVariables": {"PORT": "3000"}, "tags": {"project": "python-go-mvp"}}, "flow_unpack_validation": validation if cloud else [], "local_validation": validation if not cloud else [], "oss_readback_verified": False, "fc_verified": False}
+    return {"version": 1, "demo": demo, "build_id": build_id, "source": identity, "runtime": "executable", "framework": config["framework"], "mode": "framework" if config["framework"] else "functions", "build_environment": {"go": version, "declared": declared, "os": env["GOOS"], "arch": env["GOARCH"], "cgo": "0"}, "artifacts": artifacts, "entries": entries, "fc_candidate": {"runtime": "custom.debian12", "target_environment_verified": False, "working_directory": "/code", "customRuntimeConfig": {"command": ["/code/app"], "port": 3000}, "environmentVariables": {"PORT": "3000"}, "tags": {"project": "python-go-mvp"}}, "flow_unpack_validation": validation if cloud else [], "local_validation": validation if not cloud else [], "oss_readback_verified": False, "fc_verified": False}
 
 
 def main():

@@ -3,7 +3,7 @@
   "name": "go-nethttp",
   "framework": "go",
   "regionFunction": {
-    "runtime": "go",
+    "runtime": "executable",
     "startTimeout": 30
   }
 }

@@ -3,6 +3,6 @@
   "name": "gin",
   "framework": "go",
   "regionFunction": {
-    "runtime": "go"
+    "runtime": "executable"
   }
 }

@@ -54,7 +54,7 @@ def read_config(path: Path) -> dict:
     region = config.get("regionFunction")
     if not isinstance(region, dict):
         raise ValueError("regionFunction must contain an object")
-    unknown = set(region) - {"runtime", "root", "entry", "entrypoint"}
+    unknown = set(region) - {"runtime", "entry", "entrypoint"}
     if unknown:
         raise ValueError(f"unsupported MVP regionFunction fields: {sorted(unknown)}")
     if "entrypoint" in region:
@@ -64,7 +64,7 @@ def read_config(path: Path) -> dict:
     for key in ("installCommand", "buildCommand"):
         if key in config and not isinstance(config[key], str):
             raise ValueError(f"{key} must be a string; an empty string skips the user step")
-    for key in ("root", "entry"):
+    for key in ("entry",):
         if key in region and (not isinstance(region[key], str) or not region[key]):
             raise ValueError(f"regionFunction.{key} must be a nonempty string")
     return config
@@ -96,10 +96,9 @@ def module_source(root: Path, module: str) -> Path:
 
 def discover(demo_dir: Path, config: dict):
     region = config["regionFunction"]
-    root_value = Path(region.get("root", "."))
-    root = (demo_dir / root_value).resolve()
-    if root_value.is_absolute() or not root.is_relative_to(demo_dir) or not root.is_dir():
-        raise ValueError("regionFunction.root must be an existing directory within the example")
+    root = demo_dir.resolve()
+    if not root.is_dir():
+        raise ValueError("project root must be an existing directory")
     framework = config["framework"]
     if framework is not None:
         entry_value = region.get("entry")
@@ -107,13 +106,13 @@ def discover(demo_dir: Path, config: dict):
             raise ValueError("this MVP requires an explicit entry for framework examples")
         if ":" in entry_value and not entry_value.endswith(".py"):
             if not re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*:[A-Za-z_]\w*", entry_value, flags=re.ASCII):
-                raise ValueError("entry must be module.path:variable or an existing Python file within root")
+                raise ValueError("entry must be module.path:variable or an existing Python file within the project root")
             module, variable = entry_value.split(":")
             source = module_source(root, module)
         else:
             source = (root / entry_value).resolve()
             if not source.is_relative_to(root) or source.suffix != ".py" or not source.is_file():
-                raise ValueError("entry must be an existing Python file within root or module.path:variable")
+                raise ValueError("entry must be an existing Python file within the project root or module.path:variable")
             module = source.relative_to(root).with_suffix("").as_posix().replace("/", ".")
             variable = None
         entries = [{"id": "framework", "source": source.relative_to(root).as_posix(), "module": module, "variable": variable, "route": None}]
@@ -124,7 +123,7 @@ def discover(demo_dir: Path, config: dict):
             print("warning: functions mode ignores regionFunction.entry", flush=True)
         api = root / "api"
         if not api.is_dir():
-            raise ValueError("functions mode requires root/api")
+            raise ValueError("functions mode requires api/ at the project root")
         entries = []
         routes = {}
         for source in sorted(api.rglob("*.py")):
@@ -436,7 +435,7 @@ def main():
         config = read_config(demo_dir / "esa.jsonc")
         root, entries = discover(demo_dir, config)
         list(source_files(root))
-        print(json.dumps({"demo": args.demo, "root": str(root), "config": config, "entries": entries}, ensure_ascii=False, indent=2))
+        print(json.dumps({"demo": args.demo, "config": config, "entries": entries}, ensure_ascii=False, indent=2))
     else:
         build(args.demo)
 

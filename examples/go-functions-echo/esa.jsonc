@@ -3,6 +3,6 @@
   "name": "go-functions-echo",
   "framework": null,
   "regionFunction": {
-    "runtime": "go"
+    "runtime": "executable"
   }
 }

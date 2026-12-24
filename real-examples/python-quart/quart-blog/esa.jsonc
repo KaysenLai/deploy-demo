@@ -1,7 +1,7 @@
 {
   "framework": "python",
   "regionFunction": {
-    "entry": "src/blog/__init__.py",
+    "entry": "src.blog:app",
     "runtime": "python3.12"
   },
   "installCommand": "pip install -r requirements.txt"

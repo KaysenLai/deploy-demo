@@ -3,6 +3,6 @@
   "name": "go-functions-chi",
   "framework": null,
   "regionFunction": {
-    "runtime": "go"
+    "runtime": "executable"
   }
 }

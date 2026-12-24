@@ -7,14 +7,12 @@ storage miss into HTTP 404 for local verification.
 """
 
 import os
-import pathlib
+import tempfile
 
 import falcon
 
 from look.app import create_app
 from look.images import ImageStore
-
-BASE_DIR = pathlib.Path(__file__).resolve().parent
 
 
 class LocalImageStore(ImageStore):
@@ -26,8 +24,13 @@ class LocalImageStore(ImageStore):
 
 
 def get_app():
+    # 默认放在临时目录：ESA 云函数的代码目录只读，只有 /tmp 可写。
     storage_path = os.environ.get(
-        'LOOK_STORAGE_PATH', str(BASE_DIR / 'runtime' / 'look')
+        'LOOK_STORAGE_PATH', os.path.join(tempfile.gettempdir(), 'look')
     )
     os.makedirs(storage_path, exist_ok=True)
     return create_app(LocalImageStore(storage_path))
+
+
+# ESA 入口（regionFunction.entry 指向 app），与 Vercel 一样只接受应用对象，不调用工厂函数。
+app = get_app()

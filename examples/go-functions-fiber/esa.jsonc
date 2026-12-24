@@ -3,6 +3,6 @@
   "name": "go-functions-fiber",
   "framework": null,
   "regionFunction": {
-    "runtime": "go"
+    "runtime": "executable"
   }
 }
