@@ -109,6 +109,22 @@ MOCK_ITEMS = [
 @app.get('/mock/sync')
 def mock_sync():
     """Synchronous mock view."""
+    log_probe = request.args.get('log_probe')
+    if log_probe is not None:
+        print(f'[log-probe] INFO flask probe={log_probe}', flush=True)
+        probe_logger = logging.getLogger('esa_log_probe')
+        probe_logger.setLevel(logging.DEBUG)
+        probe_logger.warning('[log-probe] WARNING flask probe=%s', log_probe)
+        print(
+            f'[log-probe] MULTILINE flask line1 probe={log_probe}\n'
+            f'[log-probe] MULTILINE flask line2 probe={log_probe}',
+            flush=True,
+        )
+        if log_probe == 'error':
+            try:
+                raise RuntimeError(f'[log-probe] ERROR flask probe={log_probe}')
+            except RuntimeError:
+                probe_logger.exception('[log-probe] EXC flask probe=%s', log_probe)
     return jsonify({
         'mock': 'ok',
         'mode': 'sync',
