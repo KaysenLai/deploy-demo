@@ -1,0 +1,5 @@
+// Node.js 原生 HTTP（无框架）：用于验证 ESA Node 运行时的即时日志，?log_probe= 触发探针日志
+{
+  "name": "node-http",
+  "framework": "node"
+}

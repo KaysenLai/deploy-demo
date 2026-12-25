@@ -69,6 +69,17 @@ ESA 云函数 Python / Go 运行时的样例集，按《ESA 云函数支持 Pyth
 | `go-functions-nested` | `api/index.go` → `/api`<br>`api/users/index.go` → `/api/users`<br>`api/users/list.go` → `/api/users/list`<br>`api/orders/create.go` → `/api/orders/create` | 共享代码放在 `internal/store`；`api/users/response.go` 没有入口函数，是同包共享代码，不生成路由；入口名各不相同（`Index`、`List`、`Create`），源码可以直接 `go vet` |
 | `go-functions-dynamic` | `api/users/me.go` → `/api/users/me`<br>`api/users/[id].go` → `/api/users/:id`<br>`api/posts/[slug].go` → `/api/posts/:slug` | 单段动态路由，只能写在文件名上；通过 `r.URL.Query().Get(...)` 读取参数 |
 
+### Node.js · 即时日志探针
+
+`node-http` 不属于 Python / Go 运行时样例，是零依赖的原生 `node:http` 应用，仅用于验证 ESA Node 运行时的即时日志（请求归属、级别、多行与异常堆栈）：
+
+| 请求 | 行为 |
+| --- | --- |
+| `GET /` | 返回 `{"example": "node-http", "mode": "framework"}` |
+| `GET /?log_probe=<value>` | 响应不变，额外输出 `[log-probe] INFO`、`[log-probe] WARNING` 和一次调用输出两行的 `[log-probe] MULTILINE` |
+| `GET /?log_probe=error` | 额外输出带 `[log-probe] ERROR` 异常堆栈的 `[log-probe] EXC` |
+| 其他路径 | 返回 404 |
+
 ## 约定
 
 - **配置**：Python 的 `regionFunction.runtime` 为 `python3.12`。Go 统一写 `executable`，具体版本由 `go.mod` 决定（示例为 `go 1.22`，依赖也都兼容 1.22）。`regionFunction.entry` 是源码入口，取值与 Vercel 的 `entrypoint` 对齐：Python 统一写 `module:app`（如 `wsgi:app`、`src.blog:app`），入口必须是应用对象，工厂函数需在模块顶层写 `app = create_app()`；Go 写 main 包中的文件（如 `cmd/api/main.go`）。`regionFunction.entrypoint` 是产物中的启动命令，源码里填写会被忽略。
@@ -99,6 +110,9 @@ python manage.py collectstatic --noinput && python manage.py runserver 3000
 
 # Go framework
 cd examples/go-gin && PORT=3000 go run .
+
+# Node.js 即时日志探针
+cd examples/node-http && PORT=3000 node server.js
 ```
 
 functions 模式需要平台的 dispatcher（Python）或生成的 `main`（Go）才能运行，本地没有直接启动的方式。
